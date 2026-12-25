@@ -1,0 +1,156 @@
+{
+  "appTitle": "DarkAvatar",
+  "version": "V1.3",
+  "dracoDecoderPath": "./vendor/draco/",
+  "base": {
+    "path": "./assets/models/corpo.glb",
+    "bodyMeshName": "Avatar_Corpo_Base",
+    "longHairNodes": ["Cabelo_Longo_2B", "Cabelo_Longo_Base_Raiz"],
+    "beardNodes": ["Marca_Barba"],
+    "shadowExcludedNodes": ["Avatar_Cilios", "Marca_Barba"]
+  },
+  "hairOptions": [
+    {
+      "id": "longo",
+      "label": "Cabelo Longo 2B",
+      "subtitle": "Ondulado · Natural",
+      "type": "base_nodes",
+      "nodes": ["Cabelo_Longo_2B", "Cabelo_Longo_Base_Raiz"],
+      "default": true,
+      "thumbCamera": { "azimuth": 24, "elevation": 4, "distanceScale": 1.05, "targetYOffset": -0.06 }
+    },
+    {
+      "id": "zero",
+      "label": "Corte Zero",
+      "subtitle": "Raspado · Degradê",
+      "type": "glb",
+      "path": "./assets/models/cabelo_zero.glb",
+      "default": false,
+      "thumbCamera": { "azimuth": 32, "elevation": 8, "distanceScale": 1.18, "targetYOffset": 0.0 }
+    }
+  ],
+  "animations": {
+    "default": "idle",
+    "clips": [
+      {
+        "id": "idle",
+        "label": "Mixamo Idle",
+        "path": "./assets/models/animations/idle_mixamo.glb",
+        "loop": true
+      }
+    ]
+  },
+  "cameraPresets": {
+    "full": {
+      "label": "Corpo Inteiro",
+      "position": [0.36, 1.04, 3.08],
+      "target": [0.0, 0.87, 0.0]
+    },
+    "upper": {
+      "label": "Rosto / Tronco",
+      "position": [0.20, 1.48, 1.04],
+      "target": [0.0, 1.44, 0.0]
+    }
+  },
+  "morphLabels": {
+    "Massa_Muscular": "Massa Muscular",
+    "Largura_Ombros": "Largura de Ombros",
+    "Cintura": "Cintura",
+    "Peitoral": "Peitoral",
+    "Cinto_Ativo": "Cinto Ativo"
+  },
+  "hiddenBodyMorphs": ["Cinto_Ativo"],
+  "categories": [
+    { "id": "tronco", "label": "Tronco", "type": "closet" },
+    { "id": "pernas", "label": "Pernas", "type": "closet" },
+    { "id": "calcados", "label": "Calçados", "type": "closet" },
+    { "id": "acessorios", "label": "Acessórios", "type": "closet" },
+    { "id": "corpo", "label": "Corpo & Rosto", "type": "body" }
+  ],
+  "items": [
+    {
+      "id": "regata_ribana",
+      "name": "Regata Ribana",
+      "subtitle": "Preta · Ribana",
+      "category": "tronco",
+      "slot": "tronco",
+      "path": "./assets/models/regata_ribana.glb",
+      "defaultEquipped": true,
+      "controlsBeltMorph": true,
+      "activatesBeltMorph": false,
+      "thumbCamera": { "azimuth": 22, "elevation": 8, "distanceScale": 1.38 }
+    },
+    {
+      "id": "calca_carpenter",
+      "name": "Calça Carpenter",
+      "subtitle": "Lona preta · Ferragens",
+      "category": "pernas",
+      "slot": "pernas",
+      "path": "./assets/models/calca_carpenter.glb",
+      "defaultEquipped": true,
+      "controlsBeltMorph": true,
+      "activatesBeltMorph": false,
+      "thumbCamera": { "azimuth": 24, "elevation": 6, "distanceScale": 1.42 }
+    },
+    {
+      "id": "cueca_ch_verde",
+      "name": "Cueca CH Verde",
+      "subtitle": "Camada interna",
+      "category": "pernas",
+      "slot": "underwear",
+      "path": "./assets/models/cueca_ch_verde.glb",
+      "defaultEquipped": true,
+      "controlsBeltMorph": false,
+      "activatesBeltMorph": false,
+      "thumbCamera": { "azimuth": 25, "elevation": 12, "distanceScale": 1.48 }
+    },
+    {
+      "id": "bota_dr_martens",
+      "name": "Bota Dr. Martens",
+      "subtitle": "Couro preto · AirWair",
+      "category": "calcados",
+      "slot": "calcados",
+      "path": "./assets/models/bota_dr_martens.glb",
+      "defaultEquipped": true,
+      "controlsBeltMorph": false,
+      "activatesBeltMorph": false,
+      "thumbCamera": { "azimuth": 38, "elevation": 18, "distanceScale": 1.45 }
+    },
+    {
+      "id": "cinto_piramide",
+      "name": "Cinto Pirâmide",
+      "subtitle": "3 fileiras cromadas",
+      "category": "acessorios",
+      "slot": "cinto",
+      "path": "./assets/models/cinto_piramide.glb",
+      "defaultEquipped": true,
+      "controlsBeltMorph": false,
+      "activatesBeltMorph": true,
+      "thumbCamera": { "azimuth": 22, "elevation": 20, "distanceScale": 1.25 }
+    },
+    {
+      "id": "cinto_base",
+      "name": "Cinto Couro Base",
+      "subtitle": "Preto fosco · Aço",
+      "category": "acessorios",
+      "slot": "cinto",
+      "path": "./assets/models/cinto_base.glb",
+      "defaultEquipped": false,
+      "controlsBeltMorph": false,
+      "activatesBeltMorph": true,
+      "thumbCamera": { "azimuth": 22, "elevation": 20, "distanceScale": 1.25 }
+    },
+    {
+      "id": "corrente_grumet",
+      "name": "Corrente Grumet",
+      "subtitle": "50cm · 4mm Prata",
+      "category": "acessorios",
+      "slot": "colar",
+      "path": "./assets/models/corrente_grumet.glb",
+      "defaultEquipped": true,
+      "controlsBeltMorph": false,
+      "activatesBeltMorph": false,
+      "thumbCamera": { "azimuth": 18, "elevation": 26, "distanceScale": 1.22 }
+    }
+  ]
+}

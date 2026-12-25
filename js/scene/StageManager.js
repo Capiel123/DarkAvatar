@@ -1,0 +1,269 @@
+import * as THREE from 'three';
+
+/**
+ * Dark Gothic / Black Mirror virtual containment stage matching Blender EEVEE studio contrast.
+ * Performance-locked for smooth 60 FPS mobile rendering:
+ * - pixelRatio capped at Math.min(devicePixelRatio, 2)
+ * - EXACTLY 1 DirectionalLight with 1024x1024 PCFShadowMap (mirrors Blender Luz_Key)
+ * - Lightweight HemisphereLight + custom procedural Dark Gothic studio HDRI via PMREMGenerator
+ */
+export class StageManager {
+  constructor(canvas) {
+    this.canvas = canvas;
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+      alpha: false,
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x060609);
+    this.scene.fog = new THREE.FogExp2(0x060609, 0.115);
+
+    // Custom dark gothic studio HDRI (baked once at boot, zero per-frame cost!)
+    this.envRT = this._buildDarkStudioEnv();
+    this.scene.environment = this.envRT.texture;
+    this.scene.environmentIntensity = 0.85;
+
+    this._setupLights();
+    this._setupStage();
+  }
+
+  _buildDarkStudioEnv() {
+    const studioScene = new THREE.Scene();
+    studioScene.background = new THREE.Color(0x040406);
+
+    // Deep dark enclosure box
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(14, 14, 14),
+      new THREE.MeshBasicMaterial({ color: 0x040406, side: THREE.BackSide }),
+    );
+    studioScene.add(box);
+
+    const addPanel = (colorHex, intensity, w, h, pos, target = [0, 1.3, 0]) => {
+      const c = new THREE.Color(colorHex).multiplyScalar(intensity);
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }),
+      );
+      mesh.position.set(...pos);
+      mesh.lookAt(...target);
+      studioScene.add(mesh);
+    };
+
+    // Warm-neutral softbox key (front-left-high, mirrors Blender Luz_Key)
+    addPanel(0xffe6d2, 5.5, 3.2, 4.0, [-3.0, 3.4, 3.4]);
+    // Soft cool-blue fill panel (front-right)
+    addPanel(0x5e78a8, 1.35, 4.5, 4.0, [3.8, 1.8, 2.8]);
+    // Crisp cool-silver rim strips behind avatar (separates dark hair, tank & boots!)
+    addPanel(0xcbe0ff, 7.8, 1.8, 4.8, [2.2, 2.8, -3.4]);
+    addPanel(0xcbe0ff, 6.2, 1.6, 4.2, [-2.4, 2.4, -3.2]);
+    // Subtle overhead strip for gleaming Cuban chain & belt studs
+    addPanel(0xdce6f5, 2.4, 2.6, 0.9, [0.0, 5.4, 1.4], [0, 1.4, 0]);
+
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const rt = pmrem.fromScene(studioScene, 0.035);
+    pmrem.dispose();
+    return rt;
+  }
+
+  _setupLights() {
+    // Low moody ambient balance so shadows stay rich like Blender AgX
+    const hemi = new THREE.HemisphereLight(0x88a0c8, 0x050508, 0.22);
+    this.scene.add(hemi);
+
+    // SINGLE shadow-casting DirectionalLight (1024x1024), mirroring Blender Luz_Key
+    const key = new THREE.DirectionalLight(0xfff0e4, 2.75);
+    key.position.set(-1.65, 2.45, 2.15);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.near = 0.7;
+    key.shadow.camera.far = 8.5;
+    key.shadow.camera.left = -1.25;
+    key.shadow.camera.right = 1.25;
+    key.shadow.camera.top = 2.25;
+    key.shadow.camera.bottom = -0.35;
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = 0.018;
+    this.scene.add(key);
+    this.keyLight = key;
+  }
+
+  _buildFloorTexture() {
+    const size = 512;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    const half = size / 2;
+
+    ctx.fillStyle = '#07080b';
+    ctx.fillRect(0, 0, size, size);
+
+    // Subtle dark obsidian radial pool (avoids washed-out grey floor!)
+    const grad = ctx.createRadialGradient(half, half, 6, half, half, half);
+    grad.addColorStop(0, 'rgba(72, 82, 104, 0.14)');
+    grad.addColorStop(0.26, 'rgba(30, 34, 44, 0.06)');
+    grad.addColorStop(0.65, 'rgba(10, 11, 15, 0.02)');
+    grad.addColorStop(1, 'rgba(6, 6, 9, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    // Very fine architectural grid
+    ctx.strokeStyle = 'rgba(155, 170, 198, 0.032)';
+    ctx.lineWidth = 1;
+    const step = 32;
+    for (let i = 0; i <= size; i += step) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i, size);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i);
+      ctx.lineTo(size, i);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = 'rgba(176, 192, 220, 0.08)';
+    [54, 96, 152, 214].forEach((r, idx) => {
+      ctx.lineWidth = idx === 0 ? 1.4 : 0.9;
+      ctx.beginPath();
+      ctx.arc(half, half, r, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  _setupStage() {
+    this.stageGroup = new THREE.Group();
+    this.stageGroup.name = 'DarkGothicStage';
+
+    const floorTex = this._buildFloorTexture();
+    const floorGeo = new THREE.CircleGeometry(6.5, 64);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x07080b,
+      map: floorTex,
+      roughness: 0.28,
+      metalness: 0.50,
+      envMapIntensity: 0.55,
+    });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = 0;
+    floor.receiveShadow = true;
+    this.stageGroup.add(floor);
+
+    this.ringMaterials = [];
+    const ringSpecs = [
+      { r: 0.56, w: 0.005, opacity: 0.28 },
+      { r: 1.08, w: 0.0035, opacity: 0.14 },
+      { r: 1.88, w: 0.0035, opacity: 0.08 },
+    ];
+    ringSpecs.forEach(({ r, w, opacity }) => {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xbac7dd,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(new THREE.RingGeometry(r - w, r + w, 96), mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = 0.0015;
+      this.stageGroup.add(mesh);
+      this.ringMaterials.push(mat);
+    });
+
+    const tickMat = new THREE.LineBasicMaterial({
+      color: 0x8ea0bc,
+      transparent: true,
+      opacity: 0.16,
+    });
+    const tickPts = [];
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const r0 = i % 4 === 0 ? 0.50 : 0.53;
+      const r1 = i % 4 === 0 ? 0.62 : 0.59;
+      tickPts.push(
+        new THREE.Vector3(Math.cos(a) * r0, 0.002, Math.sin(a) * r0),
+        new THREE.Vector3(Math.cos(a) * r1, 0.002, Math.sin(a) * r1),
+      );
+    }
+    this.stageGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(tickPts), tickMat));
+
+    // Subtle gothic obsidian containment monoliths fading into dark fog
+    const pylonGeo = new THREE.BoxGeometry(0.13, 4.6, 0.07);
+    const pylonMat = new THREE.MeshStandardMaterial({
+      color: 0x08090d,
+      roughness: 0.28,
+      metalness: 0.62,
+      envMapIntensity: 0.35,
+    });
+    const seamGeo = new THREE.BoxGeometry(0.005, 3.8, 0.005);
+    const seamMat = new THREE.MeshBasicMaterial({
+      color: 0x8094b4,
+      transparent: true,
+      opacity: 0.10,
+    });
+
+    const nPylons = 8;
+    const radius = 4.65;
+    for (let i = 0; i < nPylons; i++) {
+      const ang = (i / nPylons) * Math.PI * 2 + Math.PI / 8 + 0.14;
+      const p = new THREE.Group();
+      const body = new THREE.Mesh(pylonGeo, pylonMat);
+      body.position.y = 2.3;
+      p.add(body);
+      const seam = new THREE.Mesh(seamGeo, seamMat);
+      seam.position.set(0, 1.9, -0.04);
+      p.add(seam);
+      p.position.set(Math.sin(ang) * radius, 0, Math.cos(ang) * radius);
+      p.lookAt(0, 0, 0);
+      this.stageGroup.add(p);
+    }
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0xaab8d0,
+      transparent: true,
+      opacity: 0.06,
+    });
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.0045, 8, 96), haloMat);
+    halo.rotation.x = Math.PI / 2;
+    halo.position.y = 2.85;
+    this.stageGroup.add(halo);
+
+    this.scene.add(this.stageGroup);
+  }
+
+  resize(width, height) {
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(width, height, false);
+  }
+
+  update(elapsed) {
+    if (this.ringMaterials[0]) {
+      this.ringMaterials[0].opacity = 0.23 + 0.06 * Math.sin(elapsed * 0.9);
+    }
+  }
+
+  render(camera) {
+    this.renderer.render(this.scene, camera);
+  }
+
+  dispose() {
+    this.envRT?.dispose();
+    this.renderer.dispose();
+  }
+}

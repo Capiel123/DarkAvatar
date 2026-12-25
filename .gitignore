@@ -1,0 +1,9 @@
+﻿*.blend
+*.blend1
+avatar_joao_pwa.glb
+avatar_joao_pwa_draco.glb
+avatar_manifest.json
+preview_*.png
+node_modules/
+.DS_Store
+Thumbs.db
