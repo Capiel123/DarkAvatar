@@ -40,6 +40,8 @@ export class AvatarManager {
     this.discoveredBodyMorphs = [];
     this.currentBeltMorph = 1.0;
     this.targetBeltMorph = 1.0;
+    this.currentHeightBoost = 0.0;
+    this.targetHeightBoost = 0.0;
 
     // Real-time Hair_* damped spring states
     this.hairBones = [];
@@ -252,18 +254,46 @@ export class AvatarManager {
 
   _recomputeBeltTarget() {
     let active = false;
+    let maxBoost = 0.0;
+    const culledParts = new Set();
     for (const eqId of this.equippedIds) {
       const meta = this.config.items.find((it) => it.id === eqId);
       if (meta?.activatesBeltMorph) {
         active = true;
-        break;
+      }
+      const boost = Number(meta?.heightBoost) || 0.0;
+      if (boost > maxBoost) maxBoost = boost;
+      if (Array.isArray(meta?.cullBodyParts)) {
+        for (const p of meta.cullBodyParts) culledParts.add(p);
       }
     }
     this.targetBeltMorph = active ? 1.0 : 0.0;
+    this.targetHeightBoost = maxBoost;
+
+    // Body Culling: hide covered sub-meshes (e.g. Avatar_Corpo_Pes when socks/footwear equipped)
+    if (this.baseGroup) {
+      const allCullable = new Set();
+      for (const it of this.config.items || []) {
+        if (Array.isArray(it.cullBodyParts)) {
+          for (const p of it.cullBodyParts) allCullable.add(p);
+        }
+      }
+      this.baseGroup.traverse((obj) => {
+        if (!obj.isMesh && !obj.isSkinnedMesh) return;
+        for (const part of allCullable) {
+          if (obj.name === part || obj.name.startsWith(part) || obj.parent?.name === part) {
+            obj.visible = !culledParts.has(part);
+            break;
+          }
+        }
+      });
+    }
+
     this.onStatusChange({
       beltActive: active,
       beltMorph: this.currentBeltMorph,
       targetBeltMorph: this.targetBeltMorph,
+      heightBoostCm: Number((maxBoost * 100).toFixed(1)),
     });
   }
 
@@ -439,6 +469,8 @@ export class AvatarManager {
     this._recomputeBeltTarget();
     if (forceImmediateBelt) {
       this.currentBeltMorph = this.targetBeltMorph;
+      this.currentHeightBoost = this.targetHeightBoost;
+      this.root.position.y = this.currentHeightBoost;
       // Sync ALL already-loaded garments so load order never leaves Cinto_Ativo stale at 0!
       for (const cached of this.itemCache.values()) {
         this._syncAllMorphsOnEntry(cached);
@@ -617,6 +649,17 @@ export class AvatarManager {
   }
 
   update(dt) {
+    // Smoothly lift avatar root Y for equipped footwear sole height (barefoot/socks = 0)
+    const hDiff = this.targetHeightBoost - this.currentHeightBoost;
+    if (Math.abs(hDiff) > 0.0002) {
+      const hAlpha = 1 - Math.exp(-10.0 * Math.min(dt, 0.05));
+      this.currentHeightBoost += hDiff * hAlpha;
+      if (Math.abs(this.targetHeightBoost - this.currentHeightBoost) <= 0.0003) {
+        this.currentHeightBoost = this.targetHeightBoost;
+      }
+      this.root.position.y = this.currentHeightBoost;
+    }
+
     // Smoothly transition Cinto_Ativo morph target (0.0 <-> 1.0)
     const diff = this.targetBeltMorph - this.currentBeltMorph;
     if (Math.abs(diff) > 0.001) {

@@ -68,3 +68,19 @@ Quando uma peça precisa mudar de estado por causa de outra (ex.: blusa solta vs
   2. Teste de **pose dinâmica** (ex.: pose de caminhada com pernas/braços/coluna em rotação) medindo clipping entre as malhas avaliadas (barra x bota, cinto x passantes, regata x calça), seguido de **reset completo dos pose bones para rest pose**.
   3. Renders dedicados (`BLENDER_EEVEE`) cobrindo estado `0.0`, estado `1.0`, frente, costas, close de ferragem/calçado isolado e pose de caminhada. Leia cada imagem antes de aprovar.
 - **Protocolo anti-loop:** no máximo **2 rodadas** corrigindo o mesmo defeito na mesma abordagem. Se persistir, troque de estratégia (ex.: ajustar folga/envelope ou recalcular pesos isolados) ou reporte o diagnóstico ao usuário.
+
+## 7. Abordagem Paramétrica Quad-Loop (Padrão Obrigatório para Bordas Visíveis)
+Recortar a malha do corpo com `bisect_plane` e empurrar vértices soltos gera dentes na gola, abas onduladas no cós, manchas pretas nas dobras de meia e rasgos laterais. Adote estas regras em peças novas ou refeitas:
+
+1. **Zero `bisect_plane` em bordas visíveis:** toda gola, cava, cós elástico e punho/bainha de meia deve nascer como **tubo ou grade paramétrica 100% quads**, com lábio concêntrico dobrado para dentro (`2,5–4,0 mm`).
+2. **Centerline linear robusto em tubos de membro:** em meias, mangas e pernas, nunca calcule o centro radial usando médias esparsas por fatia Z (pode pular faixas e rasgar triângulos). Calcule `ankle_c` e `calf_c` uma única vez com faixas largas e interpole linearmente `lerp(ankle_c, calf_c, t)` com rejeição de *outliers* de raycast.
+3. **Meias contínuas sem dedos nus:** para meias realistas quando o avatar fica descalço (sem tênis), modele o pé da meia como **envoltório contínuo liso fechando a biqueira arredondada** — nunca clone os dedos individuais da malha do corpo pintados de cinza.
+4. **Alças sobre trapézio/ombro:** projete todos os anéis intermediários da alça diretamente em `bvh_torso.find_nearest(p) + norm * folga` para evitar pontes arqueadas flutuando sobre o ombro quando vistas de cima.
+5. **Elevação dinâmica de calçados:** modele o solado plano abaixo de `z = 0` (`z = -altura_solado`) para que o pé nu permaneça na origem; no app (`AvatarManager.js`), eleve `root.position.y` suavemente pela propriedade `heightBoost` do calçado equipado.
+6. **Ocultação de malha interna (*Body Culling*):** sempre que possível, separe regiões ocultáveis da malha base (ex.: `Avatar_Corpo_Pes`, `z < 0.092`) como sub-malha `SkinnedMesh` irmã no mesmo rig. Quando meia ou calçado estiver equipado, o app define `mesh.visible = false` via `cullBodyParts` — eliminando 100% do risco de dedos ou pele atravessarem o tecido e economizando GPU no celular.
+7. **Validação obrigatória por cenário:**
+   - **Cós de calças/shorts:** sempre inspecionar **sem camisa** (com a cueca visível por baixo).
+   - **Meias:** sempre inspecionar **descalço** (sem tênis) e nos **dois lados externos** (verificar se estampas/textos como `CALABASAS` não estão espelhados na perna direita).
+   - **Regata/blusas:** sempre inspecionar também em **ângulo superior 3/4** para checar assentamento das alças no trapézio.
+   - **Solado de calçado:** nunca aplicar clamping por vértice na parede externa da sola (preservar cupsole reto e liso).
+7. **Higiene de backups `.blend`:** mantenha no máximo **2 arquivos `.blend`** na raiz do projeto (a versão atual e a anterior imediata).
