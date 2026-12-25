@@ -93,3 +93,21 @@ Antes de aprovar e exportar, imprima no console e confira:
 1. Exporte apenas o objeto do acessório + `Avatar_Rig_Mixamo` em rest pose com Draco + WebP para `app/assets/models/<id>.glb`.
 2. Adicione entrada em `app/config/avatar-config.json` (categoria `"acessorios"`, `slot` único para exclusão mútua como `"cinto"` ou `"colar"`, `"activatesBeltMorph": true` somente em cintos, e `thumbCamera` aproximada para miniatura 3D).
 3. Incremente `CACHE_NAME` em `app/sw.js` se substituir um `.glb` já existente em cache.
+
+---
+
+## 7. Padrão Validado para Pulsos, Relógios, Anéis e Cintos (glTF / Three.js + Mixamo)
+
+1. **Conversão de eixos Blender → glTF (`export_yup=True`):** `(X, Y, Z)` no Blender vira `(X, Z, -Y)` no Three.js.
+   - Modele o **furo** de anéis, pulseiras e relógios em **`+Z` no Blender** para encaixar no eixo **`+Y`** do osso no Three.js.
+   - Modele o **mostrador/vidro** de relógios em **`-Y` no Blender** para apontar para **`+Z`** (face externa/dorsal nos dois pulsos `mixamorig:LeftForeArm` e `mixamorig:RightForeArm`).
+2. **Vidro plano e caixa chanfrada de relógio:** aplique **`use_smooth = False`** nas faces da tela OLED e da caixa metálica e separe o vidro **`+2,5 mm`** para fora da caixa para evitar z-fighting e reflexos triangulares deformados.
+3. **Anéis em rigs sem ossos individuais de dedo (`LeftHand` / `RightHand`):**
+   - Use **clustering topológico por arestas** diretamente na malha da mão para medir centro, raio e vetor de direção exatos dos 5 dedos (`thumb`, `index`, `middle`, `ring`, `pinky`).
+   - Calcule a rotação Euler no espaço local do osso via `Vector((0, 1, 0)).rotation_difference(dir).to_euler('XYZ')`.
+   - Espelhe `RightHand` invertendo `pos.x`, `rot.y` e `rot.z`.
+   - Valide os **5 dedos simultaneamente** em um único render close-up antes de exportar.
+4. **Cintos com tachas / pirâmides:**
+   - Resolva o contorno via **interpolação cônica em 3 alturas** sobre o envelope combinado de todas as calças em `Cinto_Ativo = 1.0`.
+   - Represente fileiras de pirâmides/tachas em **textura PBR compacta (`1024×128`)** para evitar sub-malhas irregulares e peso excessivo.
+   - Audite numericamente a frente da tira vs. a fivela metálica e garanta a fivela **`+4–5 mm` à frente** da face frontal do couro em `Basis` e em todos os Shape Keys.

@@ -256,6 +256,7 @@ export class AvatarManager {
     let active = false;
     let maxBoost = 0.0;
     const culledParts = new Set();
+    const culledGarments = new Set();
     for (const eqId of this.equippedIds) {
       const meta = this.config.items.find((it) => it.id === eqId);
       if (meta?.activatesBeltMorph) {
@@ -265,6 +266,9 @@ export class AvatarManager {
       if (boost > maxBoost) maxBoost = boost;
       if (Array.isArray(meta?.cullBodyParts)) {
         for (const p of meta.cullBodyParts) culledParts.add(p);
+      }
+      if (Array.isArray(meta?.cullGarmentParts)) {
+        for (const g of meta.cullGarmentParts) culledGarments.add(g);
       }
     }
     this.targetBeltMorph = active ? 1.0 : 0.0;
@@ -287,6 +291,26 @@ export class AvatarManager {
           }
         }
       });
+    }
+
+    // Garment-part Culling: hide sock foot sub-meshes inside boots/shoes while keeping ankle cuffs visible
+    const allCullableGarments = new Set();
+    for (const it of this.config.items || []) {
+      if (Array.isArray(it.cullGarmentParts)) {
+        for (const g of it.cullGarmentParts) allCullableGarments.add(g);
+      }
+    }
+    if (allCullableGarments.size > 0) {
+      for (const cached of this.itemCache.values()) {
+        for (const m of cached.meshes) {
+          for (const gPart of allCullableGarments) {
+            if (m.name === gPart || m.name.startsWith(gPart) || m.parent?.name === gPart) {
+              m.visible = !culledGarments.has(gPart);
+              break;
+            }
+          }
+        }
+      }
     }
 
     this.onStatusChange({
