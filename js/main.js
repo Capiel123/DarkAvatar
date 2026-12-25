@@ -67,6 +67,17 @@ async function boot() {
   const R_WALK = 2.45;
   let prevYaw = 0;
   let prevVel = new THREE.Vector3();
+  let bmIdleEnabled = true;
+  try {
+    const savedBm = localStorage.getItem('darkavatar_blackmirror_idle');
+    if (savedBm !== null) bmIdleEnabled = savedBm === 'true';
+  } catch {}
+  let lastInteractionAt = performance.now();
+  let knockPlaying = false;
+  const resetInactivity = () => { lastInteractionAt = performance.now(); };
+  window.addEventListener('pointerdown', resetInactivity, { passive: true });
+  window.addEventListener('wheel', resetInactivity, { passive: true });
+  window.addEventListener('keydown', resetInactivity, { passive: true });
 
   const avatar = new AvatarManager(stage.scene, gltfLoader, config, ({ beltMorph }) => {
     ui?.updateBeltStatus(beltMorph);
@@ -146,12 +157,27 @@ async function boot() {
       avatar.resetBodyMorphs();
     },
     onToggleWalk: () => {
+      resetInactivity();
+      knockPlaying = false;
       walkTarget = null;
       stage.hideWalkMarker();
       walkInPlace = !walkInPlace;
       setAnimState(walkInPlace ? 'walk' : 'idle', walkInPlace ? 'Caminhada ativa' : 'Mixamo Idle ativo');
     },
     onRecenter: recenterAvatar,
+    onToggleBlackMirror: (enabled) => {
+      bmIdleEnabled = Boolean(enabled);
+      resetInactivity();
+    },
+    onTestKnock: () => {
+      if (!animMgr) return;
+      walkTarget = null;
+      walkInPlace = false;
+      stage.hideWalkMarker();
+      knockPlaying = true;
+      animMgr.play('knock', 0.25);
+      ui?.setAnimStatus('Batendo na tela...');
+    },
   });
 
   ui.setProgress(22, 'Carregando corpo base e esqueleto...');
@@ -173,12 +199,28 @@ async function boot() {
     }
   }
   if (walkCfg) {
-    walkSpeed = Number(walkCfg.walkSpeed) || 1.08;
+    walkSpeed = Number(walkCfg.walkSpeed) || 1.127;
     ui.setProgress(48, 'Carregando animação de caminhada...');
     const walkGltf = await gltfLoader.loadAsync(walkCfg.path);
     const walkOk = animMgr.registerGLTFClip(walkCfg.id, walkGltf, walkCfg.loop !== false, walkCfg.clipName || null);
     if (!walkOk) {
       console.warn('[DarkAvatar] Failed to register walk clip:', walkCfg.clipName || walkCfg.id);
+    }
+  }
+  const knockCfg = config.animations.clips.find((c) => c.id === 'knock');
+  if (knockCfg) {
+    try {
+      const knockGltf = await gltfLoader.loadAsync(knockCfg.path);
+      animMgr.registerGLTFClip(knockCfg.id, knockGltf, false, knockCfg.clipName || null);
+      animMgr.mixer.addEventListener('finished', (e) => {
+        if (knockPlaying && e.action === animMgr.actions.get('knock')) {
+          knockPlaying = false;
+          resetInactivity();
+          setAnimState('idle', 'Mixamo Idle ativo');
+        }
+      });
+    } catch (err) {
+      console.warn('[DarkAvatar] Knock clip skipped:', err);
     }
   }
 
@@ -356,6 +398,15 @@ async function boot() {
     const sy = Math.sin(avatar.root.rotation.y);
     const accelLocalX = axW * cy - azW * sy;
     const accelLocalZ = (isWalking ? 1.8 : 0) + (axW * sy + azW * cy);
+
+    // Black Mirror 10s inactivity trigger: knock on glass when left idle!
+    if (bmIdleEnabled && !knockPlaying && !isWalking && !walkTarget && animMgr?.actions?.has('knock')) {
+      if ((now - lastInteractionAt) >= 10000) {
+        knockPlaying = true;
+        animMgr.play('knock', 0.30);
+        ui?.setAnimStatus('Batendo na tela...');
+      }
+    }
 
     animMgr?.update(dt);
     avatar.updateHairDynamics(dt, yawVel, accelLocalX, accelLocalZ, isWalking);

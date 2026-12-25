@@ -492,7 +492,7 @@ export class AvatarManager {
     const chosen = this.config.hairOptions.find((h) => h.id === hairId);
     if (!chosen) return;
 
-    // Toggle built-in base long hair nodes
+    // Toggle built-in base long hair nodes (type: 'none' hides all hair!)
     const showLong = chosen.type === 'base_nodes';
     this.baseGroup?.traverse((obj) => {
       if (longNodes.has(obj.name) || longNodes.has(obj.parent?.name)) {
@@ -504,7 +504,7 @@ export class AvatarManager {
     for (const opt of this.config.hairOptions) {
       if (opt.type !== 'glb') continue;
       const cacheKey = `hair_${opt.id}`;
-      if (opt.id === hairId) {
+      if (chosen.type === 'glb' && opt.id === hairId) {
         const entry = await this._ensureItemLoaded(cacheKey, opt.path);
         entry.holder.visible = true;
       } else if (this.itemCache.has(cacheKey)) {

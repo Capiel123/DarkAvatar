@@ -20,6 +20,8 @@ export class UIController {
     onResetMorphs,
     onToggleWalk,
     onRecenter,
+    onToggleBlackMirror,
+    onTestKnock,
   }) {
     this.config = config;
     this.onSelectCamera = onSelectCamera;
@@ -35,6 +37,8 @@ export class UIController {
     this.onResetMorphs = onResetMorphs;
     this.onToggleWalk = onToggleWalk;
     this.onRecenter = onRecenter;
+    this.onToggleBlackMirror = onToggleBlackMirror;
+    this.onTestKnock = onTestKnock;
 
     this.panelEl = document.getElementById('editor-panel');
     this.modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
@@ -49,6 +53,8 @@ export class UIController {
     this.bodyPanelEl = document.getElementById('body-panel');
     this.hairGridEl = document.getElementById('hair-grid');
     this.beardBtnEl = document.getElementById('beard-toggle');
+    this.bmIdleToggleEl = document.getElementById('bm-idle-toggle');
+    this.bmTestBtnEl = document.getElementById('bm-test-btn');
     this.slidersEl = document.getElementById('morph-sliders');
     this.resetBodyBtnEl = document.getElementById('reset-body-btn');
     this.drawerHandleEl = document.getElementById('mobile-drawer-handle');
@@ -140,12 +146,62 @@ export class UIController {
       this.panelEl.classList.toggle('is-hidden-desktop');
     });
 
-    // Mobile drawer collapse/expand handle
-    this.drawerHandleEl.addEventListener('click', () => {
-      const collapsed = this.panelEl.classList.toggle('is-collapsed');
+    // Mobile drawer REAL drag-to-expand / drag-to-collapse handle (with tap fallback!)
+    let dragStartY = null;
+    let dragMoved = false;
+    const setCollapsed = (collapsed) => {
+      this.panelEl.classList.toggle('is-collapsed', collapsed);
       this.drawerHandleEl.setAttribute('aria-expanded', String(!collapsed));
       const hint = this.drawerHandleEl.querySelector('.handle-hint');
       if (hint) hint.textContent = collapsed ? 'expandir' : 'recolher';
+    };
+    this.drawerHandleEl.addEventListener('pointerdown', (e) => {
+      dragStartY = e.clientY;
+      dragMoved = false;
+      try { this.drawerHandleEl.setPointerCapture(e.pointerId); } catch {}
+    });
+    this.drawerHandleEl.addEventListener('pointermove', (e) => {
+      if (dragStartY === null) return;
+      const dy = e.clientY - dragStartY;
+      if (Math.abs(dy) > 10) {
+        dragMoved = true;
+        this.panelEl.style.transition = 'none';
+        const clamped = Math.max(-140, Math.min(260, dy));
+        this.panelEl.style.transform = `translateY(${clamped}px)`;
+      }
+    });
+    const finishDrag = (e) => {
+      if (dragStartY === null) return;
+      const dy = (e?.clientY ?? dragStartY) - dragStartY;
+      dragStartY = null;
+      this.panelEl.style.transition = '';
+      this.panelEl.style.transform = '';
+      if (!dragMoved) {
+        setCollapsed(!this.panelEl.classList.contains('is-collapsed'));
+      } else if (dy > 42) {
+        setCollapsed(true);
+      } else if (dy < -42) {
+        setCollapsed(false);
+      }
+    };
+    this.drawerHandleEl.addEventListener('pointerup', finishDrag);
+    this.drawerHandleEl.addEventListener('pointercancel', finishDrag);
+
+    // Black Mirror 10s Idle Reaction toggle & Test button
+    let bmOn = true;
+    try {
+      const saved = localStorage.getItem('darkavatar_blackmirror_idle');
+      if (saved !== null) bmOn = saved === 'true';
+    } catch {}
+    this.setBlackMirrorState(bmOn);
+    this.bmIdleToggleEl?.addEventListener('click', () => {
+      const next = !this.bmIdleToggleEl.classList.contains('is-on');
+      this.setBlackMirrorState(next);
+      try { localStorage.setItem('darkavatar_blackmirror_idle', String(next)); } catch {}
+      this.onToggleBlackMirror?.(next);
+    });
+    this.bmTestBtnEl?.addEventListener('click', () => {
+      this.onTestKnock?.();
     });
 
     // Beard toggle
@@ -780,6 +836,14 @@ export class UIController {
     this.beardBtnEl.setAttribute('aria-pressed', String(isOn));
     const txt = this.beardBtnEl.querySelector('.switch-text');
     if (txt) txt.textContent = isOn ? 'Ativa' : 'Limpo';
+  }
+
+  setBlackMirrorState(isOn) {
+    if (!this.bmIdleToggleEl) return;
+    this.bmIdleToggleEl.classList.toggle('is-on', isOn);
+    this.bmIdleToggleEl.setAttribute('aria-pressed', String(isOn));
+    const txt = this.bmIdleToggleEl.querySelector('.switch-text');
+    if (txt) txt.textContent = isOn ? 'Ativa' : 'Pausada';
   }
 
   updateBeltStatus(beltMorph) {

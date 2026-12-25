@@ -1,6 +1,6 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V1.7",
+  "version": "V1.8",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
@@ -21,28 +21,28 @@
   },
   "attachSockets": {
     "wrist": {
-      "left":  { "bone": "mixamorig:LeftForeArm",  "pos": [0.0, 0.214, 0.0], "rot": [0, 0, 0], "scale": 1.0, "stackStepY": -0.036 },
-      "right": { "bone": "mixamorig:RightForeArm", "pos": [0.0, 0.214, 0.0], "rot": [0, 0, 0], "scale": 1.0, "stackStepY": -0.036 }
+      "left":  { "bone": "mixamorig:LeftForeArm",  "pos": [-0.0059, 0.220, 0.0052], "rot": [0, 0, 0], "scale": 1.0, "stackStepY": -0.036 },
+      "right": { "bone": "mixamorig:RightForeArm", "pos": [ 0.0059, 0.220, 0.0052], "rot": [0, 0, 0], "scale": 1.0, "stackStepY": -0.036 }
     },
     "finger": {
       "left": {
         "bone": "mixamorig:LeftHand",
         "fingers": {
-          "thumb":  { "label": "Pol", "pos": [ 0.024, 0.068, -0.032], "rot": [ 0.15, 0.0, -0.45], "scale": 1.12 },
-          "index":  { "label": "Ind", "pos": [ 0.014, 0.112, -0.024], "rot": [ 0.05, 0.0, -0.06], "scale": 1.00 },
-          "middle": { "label": "Méd", "pos": [-0.012, 0.116, -0.026], "rot": [ 0.05, 0.0,  0.00], "scale": 1.02 },
-          "ring":   { "label": "Ane", "pos": [-0.036, 0.112, -0.026], "rot": [ 0.05, 0.0,  0.05], "scale": 0.94 },
-          "pinky":  { "label": "Min", "pos": [-0.058, 0.102, -0.024], "rot": [ 0.05, 0.0,  0.10], "scale": 0.82 }
+          "thumb":  { "label": "Pol", "pos": [-0.0007, 0.1184,  0.0082], "rot": [0.10, 0.0, -0.35], "scale": 1.08 },
+          "index":  { "label": "Ind", "pos": [-0.0278, 0.1568,  0.0012], "rot": [0.05, 0.0,  0.00], "scale": 0.98 },
+          "middle": { "label": "Méd", "pos": [-0.0647, 0.1632, -0.0329], "rot": [0.05, 0.0,  0.00], "scale": 1.00 },
+          "ring":   { "label": "Ane", "pos": [-0.0823, 0.1594, -0.0605], "rot": [0.05, 0.0,  0.00], "scale": 0.92 },
+          "pinky":  { "label": "Min", "pos": [-0.0821, 0.1271, -0.0770], "rot": [0.05, 0.0,  0.00], "scale": 0.80 }
         }
       },
       "right": {
         "bone": "mixamorig:RightHand",
         "fingers": {
-          "thumb":  { "label": "Pol", "pos": [-0.024, 0.068, -0.032], "rot": [ 0.15, 0.0,  0.45], "scale": 1.12 },
-          "index":  { "label": "Ind", "pos": [-0.014, 0.112, -0.024], "rot": [ 0.05, 0.0,  0.06], "scale": 1.00 },
-          "middle": { "label": "Méd", "pos": [ 0.012, 0.116, -0.026], "rot": [ 0.05, 0.0,  0.00], "scale": 1.02 },
-          "ring":   { "label": "Ane", "pos": [ 0.036, 0.112, -0.026], "rot": [ 0.05, 0.0, -0.05], "scale": 0.94 },
-          "pinky":  { "label": "Min", "pos": [ 0.058, 0.102, -0.024], "rot": [ 0.05, 0.0, -0.10], "scale": 0.82 }
+          "thumb":  { "label": "Pol", "pos": [ 0.0007, 0.1184,  0.0082], "rot": [0.10, 0.0,  0.35], "scale": 1.08 },
+          "index":  { "label": "Ind", "pos": [ 0.0278, 0.1568,  0.0012], "rot": [0.05, 0.0,  0.00], "scale": 0.98 },
+          "middle": { "label": "Méd", "pos": [ 0.0647, 0.1632, -0.0329], "rot": [0.05, 0.0,  0.00], "scale": 1.00 },
+          "ring":   { "label": "Ane", "pos": [ 0.0823, 0.1594, -0.0605], "rot": [0.05, 0.0,  0.00], "scale": 0.92 },
+          "pinky":  { "label": "Min", "pos": [ 0.0821, 0.1271, -0.0770], "rot": [0.05, 0.0,  0.00], "scale": 0.80 }
         }
       }
     }
@@ -65,6 +65,13 @@
       "path": "./assets/models/cabelo_zero.glb",
       "default": false,
       "thumbCamera": { "azimuth": 24, "elevation": 5, "distanceScale": 1.15, "targetYOffset": -0.02 }
+    },
+    {
+      "id": "careca",
+      "label": "Careca (Zero)",
+      "subtitle": "Sem cabelo",
+      "type": "none",
+      "default": false
     }
   ],
   "animations": {
@@ -84,6 +91,13 @@
         "path": "./assets/models/animations/walk_mixamo.glb",
         "loop": true,
         "walkSpeed": 1.127
+      },
+      {
+        "id": "knock",
+        "label": "Bater na Tela",
+        "clipName": "Mixamo_Knock",
+        "path": "./assets/models/animations/knock_screen.glb",
+        "loop": false
       }
     ]
   },
@@ -156,6 +170,7 @@
     { "id": "cuecas",     "label": "Cuecas",     "type": "closet" },
     { "id": "meias",      "label": "Meias",      "type": "closet" },
     { "id": "calcados",   "label": "Calçados",   "type": "closet" },
+    { "id": "cintos",     "label": "Cintos",     "type": "closet" },
     { "id": "acessorios", "label": "Acessórios", "type": "closet" },
     { "id": "outfits",    "label": "Outfits",    "type": "outfits" },
     { "id": "corpo",      "label": "Corpo & Rosto", "type": "body" }
@@ -164,8 +179,7 @@
     { "id": "all",     "label": "Todos" },
     { "id": "pescoco", "label": "Pescoço" },
     { "id": "pulsos",  "label": "Pulsos" },
-    { "id": "aneis",   "label": "Anéis" },
-    { "id": "cintos",  "label": "Cintos" }
+    { "id": "aneis",   "label": "Anéis" }
   ],
   "items": [
     {
@@ -323,6 +337,23 @@
       "thumbCamera": { "azimuth": 38, "elevation": 18, "distanceScale": 1.45 }
     },
     {
+      "id": "tenis_airforce1_branco",
+      "name": "Air Force 1 '07",
+      "subtitle": "Triple White · Couro",
+      "category": "calcados",
+      "slot": "calcados",
+      "itemType": "Tênis Low",
+      "brand": "Nike",
+      "fabric": "Couro Branco",
+      "metal": "Prata (AF1)",
+      "owned": true,
+      "path": "./assets/models/tenis_airforce1_branco.glb",
+      "defaultEquipped": false,
+      "controlsBeltMorph": false,
+      "activatesBeltMorph": false,
+      "thumbCamera": { "azimuth": 38, "elevation": 18, "distanceScale": 1.45 }
+    },
+    {
       "id": "corrente_grumet",
       "name": "Corrente Grumet",
       "subtitle": "50cm · 4mm Prata",
@@ -442,8 +473,7 @@
       "id": "cinto_piramide",
       "name": "Cinto Pirâmide",
       "subtitle": "3 fileiras cromadas",
-      "category": "acessorios",
-      "subCategory": "cintos",
+      "category": "cintos",
       "slot": "cinto",
       "itemType": "Cinto",
       "brand": "Punk / Rock",
@@ -460,8 +490,7 @@
       "id": "cinto_base",
       "name": "Cinto Couro Base",
       "subtitle": "Preto fosco · Aço",
-      "category": "acessorios",
-      "subCategory": "cintos",
+      "category": "cintos",
       "slot": "cinto",
       "itemType": "Cinto",
       "brand": "Básico",

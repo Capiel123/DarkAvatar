@@ -1064,6 +1064,23 @@ html, body {
 }
 
 
+/* === DarkAvatar V1.8: Strict [hidden] rules & Draggable mobile drawer handle === */
+[hidden],
+.is-panel-hidden {
+  display: none !important;
+}
+
+#mobile-drawer-handle,
+.drawer-handle {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+.drawer-handle:active {
+  cursor: grabbing;
+}
+
 /* === DarkAvatar V1.7: Scrollable Tabs, Filters, Metadata, Multi-Accessory & Fits-Style Outfits === */
 .mode-switcher-3 {
   grid-template-columns: repeat(3, 1fr) !important;
