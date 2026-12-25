@@ -1,26 +1,21 @@
 # DarkAvatar
 
-Visualizador e editor 3D modular de avatar pessoal em estética **dark gótica minimalista** (Three.js + Draco + WebP + PWA).
+Visualizador e editor 3D modular de avatar pessoal em estética dark gótica minimalista (Three.js + Draco + WebP + PWA instalável).
 
-## Acesso online (PWA)
-- **App ao vivo:** https://capiel123.github.io/DarkAvatar/
-- **Repositório:** https://github.com/Capiel123/DarkAvatar
+- **App ao vivo (GitHub Pages):** https://capiel123.github.io/DarkAvatar/
+- **Versão atual:** **V1.5** (avatar **v15 Final** — `74.556` triângulos totais somando todas as camadas, `32` ossos incluindo `10` ossos dinâmicos `Hair_*`, Service Worker `darkavatar-v3`)
 
-## Recursos (V1.4)
-- **Closet modular:** troca dinâmica de peças por categoria (Tronco, Pernas, Calçados, Acessórios) com miniaturas 3D estilo Fits, incluindo **Cueca Base** automática ao remover a Cueca CH Verde (com opção de tirar também).
-- **Estado acoplado do cinto:** ativa e desativa suavemente o Shape Key `Cinto_Ativo` na regata e na calça.
-- **Corpo & Rosto:** previews 3D balanceados de cortes de cabelo (Cabelo Longo 2B / Corte Zero), marca de barba e **4 sliders bipolares centralizados no Normal** (`Massa Muscular`, `Largura de Ombros`, `Cintura`, `Peitoral`).
-- **Locomoção & cabelo dinâmico:** animações `Mixamo_Idle` e `Mixamo_Walk`, **toque/clique no chão para andar** (com câmera e sombra acompanhando), botão `Andar/Parar` e `10` ossos de cabelo (`Hair_*`) com física secundária anti-colisão.
-- **Anatomia v14:** rosto aprovado travado, cotovelos naturais, corte zero sem costura traseira, corrente cubana 50 cm arredondada, calça sem buracos, peitoral/mamilos/clavícula refinados, costas suavizadas e trapézio sutil.
-- **PWA instalável:** suporte offline via Service Worker (`darkavatar-v2`), manifest e ícones próprios.
+## Recursos V1.5
+- **Caminhada real corrigida (`Mixamo_Walk`):** cada arquivo de animação (`idle_mixamo.glb` e `walk_mixamo.glb`) agora exporta exatamente `1` clipe isolado (`38,0°` de amplitude nas pernas), com `AnimationManager` priorizando `clipName` explícito.
+- **Toque no chão para andar:** mira pulsante no piso, rotação suave, câmera e luz acompanhando, botão `Andar`/`Parar` no rodapé e `Centro` para retornar.
+- **Anatomia e rig refinados (v15):** calombo lateral das costas eliminado (malha + remoção de vazamento de peso de `Arm`/`Shoulder` no tronco), cotovelo/antebraço/punho realinhados (`17,38 cm` de punho simétrico com eixos centrados), glúteos atléticos naturais e face/cabeça (`z > 1,525 m`) 100% travados (`0,000000 mm`).
+- **Roupas e acessórios sem clipping:** cava traseira da `Regata Ribana` corrigida por vértice e centro de face, cintos reajustados fora do cós atualizado com passantes salientes, `Cueca CH Verde` ajustada sob a calça e `Cueca Base` automática de fallback.
+- **Shape Keys bidirecionais (`Normal` no centro):** `8` chaves positivas (`*_Mais` / `*_Menos`) sincronizadas em `8` camadas com sliders centralizados para `Massa Muscular`, `Largura de Ombros`, `Cintura` e `Peitoral`.
+- **Física secundária de cabelo:** `10` ossos `Hair_*` com mola amortecida anti-colisão e caimento traseiro mais natural durante a caminhada.
+- **PWA instalável:** manifesto válido, `5` ícones (incluindo macro do olho `512×512` e maskable) e cache `darkavatar-v3`.
 
-## Como instalar no celular
-Abra a URL HTTPS do GitHub Pages no navegador do celular:
-- **Android (Chrome):** toque no botão **Instalar** no app ou no menu `⋮ -> Instalar app`.
-- **iPhone (Safari):** toque em **Compartilhar -> Adicionar à Tela de Início`.
+## Estrutura publicada
+- `index.html`, `manifest.webmanifest`, `sw.js`, `css/`, `js/`, `config/avatar-config.json`, `vendor/`
+- `assets/icons/` e `assets/models/` (`.glb` modulares Draco + WebP + `animations/idle_mixamo.glb` e `animations/walk_mixamo.glb`)
 
-## Como rodar localmente
-```powershell
-node server.mjs
-```
-Abra `http://127.0.0.1:4173`.
+Arquivos `.blend` de origem (`v11`, `v13`, `v14`, `v15`) ficam preservados apenas localmente fora do repositório via `.gitignore`.

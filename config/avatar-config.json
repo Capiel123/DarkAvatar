@@ -1,6 +1,6 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V1.4",
+  "version": "V1.5",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
@@ -42,12 +42,14 @@
       {
         "id": "idle",
         "label": "Mixamo Idle",
+        "clipName": "Mixamo_Idle",
         "path": "./assets/models/animations/idle_mixamo.glb",
         "loop": true
       },
       {
         "id": "walk",
         "label": "Caminhada",
+        "clipName": "Mixamo_Walk",
         "path": "./assets/models/animations/walk_mixamo.glb",
         "loop": true,
         "walkSpeed": 1.08

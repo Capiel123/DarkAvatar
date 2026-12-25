@@ -151,7 +151,7 @@ async function boot() {
   if (idleCfg) {
     ui.setProgress(38, 'Carregando animação Mixamo Idle...');
     const idleGltf = await gltfLoader.loadAsync(idleCfg.path);
-    const ok = animMgr.registerGLTFClip(idleCfg.id, idleGltf, idleCfg.loop !== false);
+    const ok = animMgr.registerGLTFClip(idleCfg.id, idleGltf, idleCfg.loop !== false, idleCfg.clipName || null);
     if (ok) {
       animMgr.play(idleCfg.id, 0);
       ui.setAnimStatus(`${idleCfg.label} ativo`);
@@ -163,7 +163,10 @@ async function boot() {
     walkSpeed = Number(walkCfg.walkSpeed) || 1.08;
     ui.setProgress(48, 'Carregando animação de caminhada...');
     const walkGltf = await gltfLoader.loadAsync(walkCfg.path);
-    animMgr.registerGLTFClip(walkCfg.id, walkGltf, walkCfg.loop !== false);
+    const walkOk = animMgr.registerGLTFClip(walkCfg.id, walkGltf, walkCfg.loop !== false, walkCfg.clipName || null);
+    if (!walkOk) {
+      console.warn('[DarkAvatar] Failed to register walk clip:', walkCfg.clipName || walkCfg.id);
+    }
   }
 
   const defaults = config.items.filter((i) => i.defaultEquipped);

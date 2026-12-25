@@ -515,6 +515,8 @@ export class AvatarManager {
       }
     }
     const sampleBone = this.masterSkeleton?.bones.find((b) => canonBoneName(b.name).includes('spine2')) || this.masterSkeleton?.bones[0];
+    const leftUpLeg = this.masterSkeleton?.bones.find((b) => canonBoneName(b.name).endsWith('leftupleg'));
+    const rightUpLeg = this.masterSkeleton?.bones.find((b) => canonBoneName(b.name).endsWith('rightupleg'));
     return {
       equippedIds: Array.from(this.equippedIds),
       hairOptionId: this.hairOptionId,
@@ -527,6 +529,10 @@ export class AvatarManager {
       hairSampleQuat: this.hairBones[0]
         ? this.hairBones[0].bone.quaternion.toArray().map((n) => Number(n.toFixed(5)))
         : [],
+      legSampleQuats: {
+        leftUpLeg: leftUpLeg ? leftUpLeg.quaternion.toArray().map((n) => Number(n.toFixed(5))) : [],
+        rightUpLeg: rightUpLeg ? rightUpLeg.quaternion.toArray().map((n) => Number(n.toFixed(5))) : [],
+      },
       garmentMorphs,
       sampleBoneQuat: sampleBone ? sampleBone.quaternion.toArray().map((n) => Number(n.toFixed(5))) : [],
     };

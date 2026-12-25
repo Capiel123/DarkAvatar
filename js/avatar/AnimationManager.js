@@ -46,12 +46,21 @@ export class AnimationManager {
     return new THREE.AnimationClip(clip.name || 'Idle', clip.duration, tracks);
   }
 
-  registerGLTFClip(id, gltf, loop = true) {
+  registerGLTFClip(id, gltf, loop = true, preferredName = null) {
     if (!gltf?.animations?.length) {
       console.warn(`[AnimationManager] No animations found in clip "${id}"`);
       return false;
     }
-    const rawClip = gltf.animations[0];
+    let rawClip = null;
+    if (preferredName) {
+      const targetLower = String(preferredName).toLowerCase();
+      rawClip = gltf.animations.find((c) => c.name === preferredName)
+        || gltf.animations.find((c) => String(c.name || '').toLowerCase() === targetLower)
+        || null;
+    }
+    if (!rawClip) {
+      rawClip = gltf.animations[0];
+    }
     const retargeted = this._retargetClip(rawClip);
     this.clips.set(id, retargeted);
 
@@ -69,10 +78,19 @@ export class AnimationManager {
     if (this.currentId === id && next.isRunning()) return true;
 
     const prev = this.currentId ? this.actions.get(this.currentId) : null;
+    // Stop any unrelated running actions before transitioning
+    for (const [actId, act] of this.actions.entries()) {
+      if (actId !== id && act !== prev && act.isRunning()) {
+        act.stop();
+      }
+    }
+
+    next.stopFading();
+    next.reset();
     next.enabled = true;
     next.setEffectiveTimeScale(1);
     next.setEffectiveWeight(1);
-    next.reset().play();
+    next.play();
     if (prev && prev !== next) {
       prev.crossFadeTo(next, fadeSeconds, false);
     }
@@ -95,6 +113,7 @@ export class AnimationManager {
     const clip = this.currentId ? this.clips.get(this.currentId) : null;
     return {
       currentId: this.currentId,
+      clipName: clip ? clip.name : null,
       trackCount: clip ? clip.tracks.length : 0,
       duration: clip ? Number(clip.duration.toFixed(3)) : 0,
       time: this.mixer ? Number(this.mixer.time.toFixed(3)) : 0,
