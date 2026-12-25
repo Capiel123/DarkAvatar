@@ -1,6 +1,6 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V2.4",
+  "version": "V2.5",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
@@ -356,7 +356,6 @@
       "owned": true,
       "heightBoost": 0.036,
       "cullBodyParts": ["Avatar_Corpo_Pes"],
-      "cullGarmentParts": ["Meia_Calabasas_Pe", "Meia_Nike_Branca_Pe"],
       "path": "./assets/models/tenis_airforce1_branco.glb",
       "defaultEquipped": false,
       "controlsBeltMorph": false,
