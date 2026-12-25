@@ -168,6 +168,37 @@ export class StageManager {
     this.stageGroup.add(floor);
     this.walkFloor = floor;
 
+    // Scrolling treadmill grid overlay for walk-in-place grounding
+    const gridCanvas = document.createElement('canvas');
+    gridCanvas.width = 128;
+    gridCanvas.height = 128;
+    const gctx = gridCanvas.getContext('2d');
+    gctx.clearRect(0, 0, 128, 128);
+    gctx.strokeStyle = 'rgba(175, 192, 224, 0.14)';
+    gctx.lineWidth = 1.5;
+    gctx.beginPath();
+    gctx.moveTo(0, 0);
+    gctx.lineTo(128, 0);
+    gctx.moveTo(0, 0);
+    gctx.lineTo(0, 128);
+    gctx.stroke();
+    this.treadmillTex = new THREE.CanvasTexture(gridCanvas);
+    this.treadmillTex.wrapS = THREE.RepeatWrapping;
+    this.treadmillTex.wrapT = THREE.RepeatWrapping;
+    this.treadmillTex.repeat.set(20, 20);
+    this.treadmillTex.anisotropy = 4;
+
+    const treadmillMat = new THREE.MeshBasicMaterial({
+      map: this.treadmillTex,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+    });
+    const treadmillFloor = new THREE.Mesh(new THREE.CircleGeometry(5.6, 64), treadmillMat);
+    treadmillFloor.rotation.x = -Math.PI / 2;
+    treadmillFloor.position.y = 0.001;
+    this.stageGroup.add(treadmillFloor);
+
     // Subtle dark-gothic pulsing walk target reticle
     this.walkMarker = new THREE.Group();
     this.walkMarker.visible = false;
@@ -303,6 +334,15 @@ export class StageManager {
     this.keyLight.target.position.set(pos.x, 0.9, pos.z);
     this.keyLight.position.set(pos.x - 1.65, 2.45, pos.z + 2.15);
     this.keyLight.target.updateMatrixWorld();
+  }
+
+  updateTreadmill(dt, speed, yaw) {
+    if (!this.treadmillTex || speed <= 0) return;
+    // 13m diameter / 20 repeats = 0.65m per grid tile
+    const tileMeters = 11.2 / 20;
+    const dist = (speed * dt) / tileMeters;
+    this.treadmillTex.offset.x += Math.sin(yaw) * dist;
+    this.treadmillTex.offset.y -= Math.cos(yaw) * dist;
   }
 
   update(elapsed) {

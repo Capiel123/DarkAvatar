@@ -1,6 +1,6 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V1.5",
+  "version": "V1.6",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
@@ -52,7 +52,7 @@
         "clipName": "Mixamo_Walk",
         "path": "./assets/models/animations/walk_mixamo.glb",
         "loop": true,
-        "walkSpeed": 1.08
+        "walkSpeed": 1.127
       }
     ]
   },

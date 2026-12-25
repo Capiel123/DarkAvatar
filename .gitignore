@@ -4,6 +4,7 @@ avatar_joao_pwa.glb
 avatar_joao_pwa_draco.glb
 avatar_manifest.json
 preview_*.png
+docs/
 node_modules/
 .DS_Store
 Thumbs.db

@@ -348,6 +348,7 @@ async function boot() {
     avatar.updateHairDynamics(dt, yawVel, accelLocalX, accelLocalZ, isWalking);
     avatar.update(dt);
     camCtrl.update(dt);
+    stage.updateTreadmill(dt, walkInPlace && !walkTarget ? walkSpeed : 0, avatar.root.rotation.y);
     stage.update(elapsed);
     stage.render(camCtrl.camera);
   };

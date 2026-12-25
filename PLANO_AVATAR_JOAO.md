@@ -1,28 +1,24 @@
-# Plano Final: Avatar 3D Pessoal (João Camargo) — v15 Final + App DarkAvatar V1.5 PWA
+# Plano Final: Avatar 3D Pessoal (João Camargo) — v16 + App DarkAvatar V1.6 PWA
 
-**Status:** Versão **v15 Final** e **App Web/Mobile `DarkAvatar V1.5` (PWA instalável)** concluídos, validados localmente em navegador com passada real (`Mixamo_Walk`, amplitude `> 20°`) e prontos para publicação no GitHub Pages (25/12/2026).
+**Status:** Versão **v16** e **App Web/Mobile `DarkAvatar V1.6` (PWA instalável)** concluídos, validados em renders Blender e servidor local (`127.0.0.1:4173`), prontos para publicação no GitHub Pages (25/12/2026).
 
 ---
 
-## 1. Refinamentos v15 (Blender 5.1 — Rosto v13/v14 100% travado)
+## 1. Refinamentos v16 (Blender 5.1 — Rosto v13/v14, Corpo e Cotovelo v15 preservados)
 
-| Área | Correção v15 | Verificação |
+| Área | Correção v16 | Verificação |
 |---|---|---|
-| **Rosto e cabeça (`z > 1,525 m`)** | 100% preservados sem alteração de topologia | `max_face_shift = 0,000000 mm`, `min_z = +0,000 mm` |
-| **Calombo lateral nas costas** | Suavização dos flancos (`z = 1,10..1,27`) + remoção de vazamento de peso de `Arm`/`Shoulder` em `370` vértices do tronco | Silhueta `+X` monotônica no Idle (`124,9 -> 158,0 mm`); validado de costas |
-| **Cotovelo, antebraço e punho (`17–18 cm`)** | Remoção do abaulamento posterior do antebraço, equilíbrio de largura, engrossamento calibrado do punho, eixos ósseos centrados e pesos axiais limpos (L/R) | Punho `17,38 cm` simétrico, flexão `75°` limpa, perfil natural |
-| **Glúteos atléticos naturais** | Projeção posterior suave (`peak_y +85,4 -> +97,4 mm`) + suavização da calça traseira (`Basis` + `Cinto_Ativo`) | Validado na `Cueca_Base` e na `Calca_Carpenter_Preta` |
-| **Regata Ribana (buraco na cava)** | Pesos de tronco retransferidos (removendo vazamento de braço em `146` vértices) + anti-clipping por vértice e **centro de face** | Rest `z > 1,15`: `min_v = +6,08 mm` (`bad=0`), `min_f = +5,29 mm` (`bad=0`); zero furo no close-up |
-| **Cintos, passantes e cuecas** | Refit radial fora do cós `Cinto_Ativo = 1.0` (`+3,10/+3,26 mm` vértices, `+2,71/+2,39 mm` faces), `18` sub-placas de passantes salientes e `142` vértices traseiros da `Cueca_CH_Verde` recuados sob a calça | Zero recorte de cinto e zero vazamento verde no bolso traseiro |
-| **Shape Keys bidirecionais (`40_build_body_shapekeys_v15.py`)** | `8` chaves positivas (`*_Mais` / `*_Menos`) reconstruídas sem dependência de pasta scratch e com checagem de face | `head_delta = 0,00000 mm`, `min_z = +0,0000 m` em `8` camadas |
-| **Caminhada (`41_build_animations_v15.py` + `27_export`)** | Caimento traseiro do cabelo mais natural + exportação `ACTIVE_ACTIONS` isolada (`1` clipe por GLB + patch de nome no chunk JSON) | `idle_mixamo.glb` (`75,9 KB`, `Mixamo_Idle`) e `walk_mixamo.glb` (`48,1 KB`, `Mixamo_Walk`, `96` canais, `left_upleg_span_deg = 38,0°`) |
+| **Mão e Punho (`Mixamo_Idle` & `Mixamo_Walk`)** | Remoção do ângulo/torcimento de "punho quebrado" mantendo o eixo anatômico alinhado ao antebraço (`~2°/-2°/6°` em Idle e `~2°/-2°/5°` em Walk), sem alterar cotovelo ou malha base | Validado em vista lateral, 3/4 e costas; punho natural e simétrico |
+| **Cueca Base & Cueca CH Verde** | Correção do furo embaixo da coxa/glúteo (`81` vértices em `Cueca_Base`, `143` em `Cueca_CH_Verde`) com folga `>= 3,2 mm` sobre o corpo + recuo sob a calça (`135` e `37` vértices) preservando os bolsos cargo intactos | Zero furo embaixo da coxa e zero vazamento por cima da calça |
+| **Calça Carpenter & Cintos** | Ajuste no cós/cintura traseira (`66` vértices em `Basis` e `Cinto_Ativo`, `z >= 0,90`) para eliminar recorte no glúteo/lombar + refit de `Cinto_Base_Preto` (`196` vértices) e `Cinto_Piramides_Preto` (`251` vértices) | Cós limpo e cintos assentados sem penetração |
+| **Shape Keys sincronizados** | Reconstrução dos `8` Shape Keys bidirecionais (`Massa_Muscular_*`, `Largura_Ombros_*`, `Cintura_*`, `Peitoral_*`) por interpolação baricêntrica em cuecas, calça e cintos | `head_delta = 0,000000 mm` (`z > 1,525 m`) |
+| **Caminhada (`Mixamo_Walk` + `StageManager.js`)** | Redução do bob vertical de quadril (`0,55x`, `57,8 -> 31,8 mm`), `walkSpeed` calibrado em `1,127 m/s` e grade deslizante no chão (`updateTreadmill`) durante o modo andar no lugar | Passada mais leve e chão com feedback físico contínuo |
 
 ---
 
-## 2. DarkAvatar V1.5 (PWA) & Skill Criada
+## 2. DarkAvatar V1.6 (PWA)
 
-- **Pasta consolidada:** `C:\Users\joao Gabriel\Documents\DarkAvatar` (`v11`, `v13`, `v14` e `v15` `.blend` preservados localmente fora do Git).
-- **Novidades V1.5:** seleção explícita por `clipName` em `AnimationManager.js` (corrigindo o boneco deslizando sem mover as pernas), `legSampleQuats` para telemetria/testes e Service Worker atualizado para `darkavatar-v3`.
-- **Nova skill local:** `blender-mcp-modular-accessories` (`local-skill-df4dfffb-fd36-4115-8aa2-17b4e50d1447`, revisão `1`) documentando solvers de caimento para correntes, interpolação cônica em 3 alturas para cintos, ilhas rígidas, Shape Keys, refit e auditoria mobile/glTF.
+- **Pasta consolidada:** `C:\Users\joao Gabriel\Documents\DarkAvatar` (`v11`, `v13`, `v14`, `v15` e `v16` `.blend` preservados localmente fora do Git).
+- **Novidades V1.6:** `config/avatar-config.json` (`V1.6`, `walkSpeed: 1.127`), `StageManager.js` (treadmill grid no chão durante `walkInPlace`), `sw.js` (`darkavatar-v4`).
 - **Repositório:** https://github.com/Capiel123/DarkAvatar
 - **App ao vivo (HTTPS / PWA):** https://capiel123.github.io/DarkAvatar/
