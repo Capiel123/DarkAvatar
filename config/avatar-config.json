@@ -1,6 +1,6 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V1.9",
+  "version": "V2.0",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
@@ -21,28 +21,28 @@
   },
   "attachSockets": {
     "wrist": {
-      "left":  { "bone": "mixamorig:LeftForeArm",  "pos": [-0.0059, 0.220, 0.0052], "rot": [0, 0, 0], "scale": 1.0, "stackStepY": -0.036 },
-      "right": { "bone": "mixamorig:RightForeArm", "pos": [ 0.0059, 0.220, 0.0052], "rot": [0, 0, 0], "scale": 1.0, "stackStepY": -0.036 }
+      "left":  { "bone": "mixamorig:LeftForeArm",  "pos": [-0.0020, 0.220, 0.0016], "rot": [0, 0, 0], "scale": 1.0, "stackStepY": -0.036 },
+      "right": { "bone": "mixamorig:RightForeArm", "pos": [ 0.0020, 0.220, 0.0016], "rot": [0, 0, 0], "scale": 1.0, "stackStepY": -0.036 }
     },
     "finger": {
       "left": {
         "bone": "mixamorig:LeftHand",
         "fingers": {
-          "thumb":  { "label": "Pol", "pos": [-0.0007, 0.1184,  0.0082], "rot": [ 0.349,  0.045, -0.254], "scale": 1.08 },
-          "index":  { "label": "Ind", "pos": [-0.0220, 0.1320,  0.0020], "rot": [-0.040,  0.008,  0.401], "scale": 0.98 },
-          "middle": { "label": "Méd", "pos": [-0.0625, 0.1272, -0.0308], "rot": [-0.040,  0.003,  0.150], "scale": 1.00 },
-          "ring":   { "label": "Ane", "pos": [-0.0765, 0.1210, -0.0575], "rot": [ 0.227, -0.009,  0.082], "scale": 0.92 },
-          "pinky":  { "label": "Min", "pos": [-0.0784, 0.1118, -0.0740], "rot": [-0.261,  0.036,  0.272], "scale": 0.80 }
+          "thumb":  { "label": "Pol", "pos": [ 0.0244, 0.1200,  0.0115], "rot": [ 0.072,  0.010, -0.277], "scale": 1.06 },
+          "index":  { "label": "Ind", "pos": [-0.0377, 0.1550,  0.0009], "rot": [-0.180,  0.003,  0.029], "scale": 1.02 },
+          "middle": { "label": "Méd", "pos": [-0.0616, 0.1560, -0.0282], "rot": [-0.324,  0.033,  0.200], "scale": 1.06 },
+          "ring":   { "label": "Ane", "pos": [-0.0816, 0.1520, -0.0578], "rot": [-0.466,  0.060,  0.253], "scale": 0.96 },
+          "pinky":  { "label": "Min", "pos": [-0.0819, 0.1260, -0.0764], "rot": [-0.556,  0.069,  0.242], "scale": 0.82 }
         }
       },
       "right": {
         "bone": "mixamorig:RightHand",
         "fingers": {
-          "thumb":  { "label": "Pol", "pos": [ 0.0007, 0.1184,  0.0082], "rot": [ 0.349, -0.045,  0.254], "scale": 1.08 },
-          "index":  { "label": "Ind", "pos": [ 0.0220, 0.1320,  0.0020], "rot": [-0.040, -0.008, -0.401], "scale": 0.98 },
-          "middle": { "label": "Méd", "pos": [ 0.0625, 0.1272, -0.0308], "rot": [-0.040, -0.003, -0.150], "scale": 1.00 },
-          "ring":   { "label": "Ane", "pos": [ 0.0765, 0.1210, -0.0575], "rot": [ 0.227,  0.009, -0.082], "scale": 0.92 },
-          "pinky":  { "label": "Min", "pos": [ 0.0784, 0.1118, -0.0740], "rot": [-0.261, -0.036, -0.272], "scale": 0.80 }
+          "thumb":  { "label": "Pol", "pos": [-0.0244, 0.1200,  0.0115], "rot": [ 0.072, -0.010,  0.277], "scale": 1.06 },
+          "index":  { "label": "Ind", "pos": [ 0.0377, 0.1550,  0.0009], "rot": [-0.180, -0.003, -0.029], "scale": 1.02 },
+          "middle": { "label": "Méd", "pos": [ 0.0616, 0.1560, -0.0282], "rot": [-0.324, -0.033, -0.200], "scale": 1.06 },
+          "ring":   { "label": "Ane", "pos": [ 0.0816, 0.1520, -0.0578], "rot": [-0.466, -0.060, -0.253], "scale": 0.96 },
+          "pinky":  { "label": "Min", "pos": [ 0.0819, 0.1260, -0.0764], "rot": [-0.556, -0.069, -0.242], "scale": 0.82 }
         }
       }
     }
