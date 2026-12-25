@@ -1062,3 +1062,228 @@ html, body {
     padding: 4px 10px;
   }
 }
+
+
+/* === DarkAvatar V1.7: Scrollable Tabs, Filters, Metadata, Multi-Accessory & Fits-Style Outfits === */
+.mode-switcher-3 {
+  grid-template-columns: repeat(3, 1fr) !important;
+}
+
+.closet-subtabs-scroll {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto;
+  gap: 6px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.closet-subtabs-scroll::-webkit-scrollbar { display: none; }
+.closet-subtabs-scroll .tab-btn {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+
+.closet-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 12px 2px;
+}
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.filter-pill {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(185, 200, 228, 0.14);
+  color: rgba(215, 224, 240, 0.72);
+  font-size: 10.5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.filter-pill.is-active,
+.filter-pill:hover {
+  background: rgba(190, 212, 248, 0.16);
+  border-color: rgba(190, 212, 248, 0.45);
+  color: #f0f5ff;
+}
+
+.garment-card-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.garment-card {
+  position: relative;
+}
+.fav-star-btn {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 4;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(8, 10, 15, 0.72);
+  color: rgba(210, 218, 232, 0.55);
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+.fav-star-btn.is-fav {
+  color: #f6c94c;
+  border-color: rgba(246, 201, 76, 0.5);
+  background: rgba(28, 24, 12, 0.85);
+}
+
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 3px;
+}
+.card-tag {
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(205, 216, 236, 0.72);
+  letter-spacing: 0.02em;
+}
+.card-tag.is-owned {
+  background: rgba(94, 198, 138, 0.14);
+  color: #96e6b8;
+}
+.card-tag.is-metal {
+  background: rgba(175, 195, 230, 0.14);
+  color: #d4e3ff;
+}
+
+.attach-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(185, 200, 228, 0.12);
+}
+.attach-row {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.attach-btn {
+  flex: 1 1 auto;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(185, 200, 228, 0.14);
+  color: rgba(210, 220, 238, 0.72);
+  font-size: 9.5px;
+  padding: 3px 4px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.attach-btn.is-active {
+  background: rgba(190, 212, 248, 0.22);
+  border-color: rgba(190, 212, 248, 0.55);
+  color: #ffffff;
+}
+
+.outfits-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.outfit-save-row {
+  display: flex;
+  gap: 6px;
+}
+.outfit-input {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(185, 200, 228, 0.18);
+  border-radius: 8px;
+  color: #eef3fc;
+  font-size: 12px;
+  padding: 7px 10px;
+  outline: none;
+}
+.outfit-input:focus {
+  border-color: rgba(190, 212, 248, 0.5);
+}
+.outfit-save-btn {
+  background: rgba(190, 212, 248, 0.2);
+  border: 1px solid rgba(190, 212, 248, 0.45);
+  color: #f4f8ff;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.outfits-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.outfit-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(185, 200, 228, 0.14);
+}
+.outfit-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.outfit-card-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #eef3fc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.outfit-card-meta {
+  font-size: 10px;
+  color: rgba(195, 208, 232, 0.65);
+}
+.outfit-card-actions {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.outfit-act-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(185, 200, 228, 0.18);
+  color: #dce6f8;
+  font-size: 10.5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.outfit-act-btn.is-primary {
+  background: rgba(190, 212, 248, 0.22);
+  border-color: rgba(190, 212, 248, 0.5);
+  color: #fff;
+}
+.outfit-act-btn.is-fav {
+  color: #f6c94c;
+  border-color: rgba(246, 201, 76, 0.45);
+}

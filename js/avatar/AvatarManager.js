@@ -27,7 +27,9 @@ export class AvatarManager {
     // Cache of loaded garment/hair GLB wrappers (id -> { group, meshes, gltf })
     this.itemCache = new Map();
     this.equippedIds = new Set();
-    this.slotMap = new Map(); // slot -> itemId
+    this.slotMap = new Map(); // slot -> itemId (legacy single-slot ref)
+    this.slotItemsMap = new Map(); // slot -> [itemId, ...] (supports multi-slot e.g. colar max 2)
+    this.itemAttachments = new Map(); // itemId -> { side: 'left'|'right', finger?: 'index'|... }
     this.hairOptionId = config.hairOptions.find((h) => h.default)?.id || config.hairOptions[0]?.id;
     this.beardEnabled = true;
 
@@ -284,22 +286,155 @@ export class AvatarManager {
     }
   }
 
+  _findMasterBone(boneName) {
+    if (!this.masterSkeleton || !boneName) return null;
+    const idx = this.masterBoneMap.get(boneName) ?? this.masterBoneMap.get(canonBoneName(boneName));
+    return idx !== undefined ? this.masterSkeleton.bones[idx] : null;
+  }
+
+  _updateBoneAttachment(meta, entry) {
+    if (!meta?.attachMode || !entry) return;
+    const sockets = this.config.attachSockets?.[meta.attachMode];
+    if (!sockets) return;
+
+    const current = this.itemAttachments.get(meta.id) || { ...(meta.defaultAttach || { side: 'left', finger: 'index' }) };
+    this.itemAttachments.set(meta.id, current);
+    const side = current.side === 'right' ? 'right' : 'left';
+
+    if (meta.attachMode === 'wrist') {
+      const spec = sockets[side];
+      const bone = this._findMasterBone(spec?.bone);
+      if (!bone) return;
+      if (entry.holder.parent !== bone) {
+        bone.add(entry.holder);
+      }
+      // Compute stack index among equipped wrist items on this same side
+      const sameSideWrists = Array.from(this.equippedIds).filter((eqId) => {
+        const m = this.config.items.find((i) => i.id === eqId);
+        if (m?.attachMode !== 'wrist') return false;
+        const att = this.itemAttachments.get(eqId) || m.defaultAttach || { side: 'left' };
+        return (att.side || 'left') === side;
+      });
+      const stackIdx = Math.max(0, sameSideWrists.indexOf(meta.id));
+      const [px, py, pz] = spec.pos || [0, 0.214, 0];
+      const [rx, ry, rz] = spec.rot || [0, 0, 0];
+      const stepY = spec.stackStepY ?? -0.036;
+      entry.holder.position.set(px, py + stackIdx * stepY, pz);
+      entry.holder.rotation.set(rx, ry, rz);
+      entry.holder.scale.setScalar(spec.scale || 1.0);
+    } else if (meta.attachMode === 'finger') {
+      const sideSpec = sockets[side];
+      const fingerKey = current.finger || 'index';
+      const fSpec = sideSpec?.fingers?.[fingerKey] || sideSpec?.fingers?.index;
+      const bone = this._findMasterBone(sideSpec?.bone);
+      if (!bone || !fSpec) return;
+      if (entry.holder.parent !== bone) {
+        bone.add(entry.holder);
+      }
+      const [px, py, pz] = fSpec.pos || [0, 0.11, -0.024];
+      const [rx, ry, rz] = fSpec.rot || [0, 0, 0];
+      entry.holder.position.set(px, py, pz);
+      entry.holder.rotation.set(rx, ry, rz);
+      entry.holder.scale.setScalar(fSpec.scale || 1.0);
+    }
+  }
+
+  _restackWrists() {
+    for (const eqId of this.equippedIds) {
+      const m = this.config.items.find((i) => i.id === eqId);
+      if (m?.attachMode === 'wrist') {
+        const entry = this.itemCache.get(eqId);
+        if (entry) this._updateBoneAttachment(m, entry);
+      }
+    }
+  }
+
+  getItemAttachment(id) {
+    const meta = this.config.items.find((i) => i.id === id);
+    return this.itemAttachments.get(id) || { ...(meta?.defaultAttach || { side: 'left', finger: 'index' }) };
+  }
+
+  async setItemAttachment(id, patch) {
+    const meta = this.config.items.find((i) => i.id === id);
+    if (!meta?.attachMode) return;
+    const prev = this.getItemAttachment(id);
+    const next = { ...prev, ...patch };
+    this.itemAttachments.set(id, next);
+    if (!this.equippedIds.has(id)) {
+      await this.equipItem(id);
+    } else {
+      const entry = this.itemCache.get(id);
+      if (entry) this._updateBoneAttachment(meta, entry);
+      if (meta.attachMode === 'wrist') this._restackWrists();
+    }
+  }
+
+  exportOutfitState() {
+    const attachments = {};
+    for (const id of this.equippedIds) {
+      if (this.itemAttachments.has(id)) {
+        attachments[id] = { ...this.itemAttachments.get(id) };
+      }
+    }
+    return {
+      equippedIds: Array.from(this.equippedIds),
+      attachments,
+      hairOptionId: this.hairOptionId,
+      beardEnabled: this.beardEnabled,
+    };
+  }
+
+  async applyOutfitState(state) {
+    if (!state) return;
+    // Unequip all current items
+    for (const id of Array.from(this.equippedIds)) {
+      this.unequipItem(id);
+    }
+    if (state.attachments) {
+      for (const [id, att] of Object.entries(state.attachments)) {
+        this.itemAttachments.set(id, { ...att });
+      }
+    }
+    for (const id of state.equippedIds || []) {
+      await this.equipItem(id, true);
+    }
+    if (state.hairOptionId) {
+      await this.setHairOption(state.hairOptionId);
+    }
+    if (typeof state.beardEnabled === 'boolean') {
+      this.setBeardEnabled(state.beardEnabled);
+    }
+  }
+
   async equipItem(id, forceImmediateBelt = false) {
     const meta = this.config.items.find((it) => it.id === id);
     if (!meta) return;
 
-    // Unequip conflicting item in the same slot (e.g. swapping Cinto Pirâmide <-> Cinto Couro Base)
-    if (meta.slot && this.slotMap.has(meta.slot)) {
-      const prevId = this.slotMap.get(meta.slot);
-      if (prevId && prevId !== id) {
-        this.unequipItem(prevId);
+    // Slot conflict resolution (supports multi-slot limits e.g. colar: max 2!)
+    if (meta.slot) {
+      const limit = Number(this.config.slotLimits?.[meta.slot]) || 1;
+      const list = this.slotItemsMap.get(meta.slot) || [];
+      if (!list.includes(id)) {
+        while (list.length >= limit) {
+          const oldest = list.shift();
+          if (oldest && oldest !== id) {
+            this.unequipItem(oldest);
+          }
+        }
+        list.push(id);
+        this.slotItemsMap.set(meta.slot, list);
       }
+      this.slotMap.set(meta.slot, id);
     }
 
     const entry = await this._ensureItemLoaded(meta.id, meta.path);
     entry.holder.visible = true;
     this.equippedIds.add(meta.id);
-    if (meta.slot) this.slotMap.set(meta.slot, meta.id);
+
+    if (meta.attachMode) {
+      this._updateBoneAttachment(meta, entry);
+      if (meta.attachMode === 'wrist') this._restackWrists();
+    }
 
     this._recomputeBeltTarget();
     if (forceImmediateBelt) {
@@ -319,9 +454,17 @@ export class AvatarManager {
     const entry = this.itemCache.get(id);
     if (entry) entry.holder.visible = false;
     this.equippedIds.delete(id);
-    if (meta.slot && this.slotMap.get(meta.slot) === id) {
-      this.slotMap.delete(meta.slot);
+    if (meta.slot) {
+      const list = (this.slotItemsMap.get(meta.slot) || []).filter((x) => x !== id);
+      if (list.length > 0) {
+        this.slotItemsMap.set(meta.slot, list);
+        this.slotMap.set(meta.slot, list[list.length - 1]);
+      } else {
+        this.slotItemsMap.delete(meta.slot);
+        this.slotMap.delete(meta.slot);
+      }
     }
+    if (meta.attachMode === 'wrist') this._restackWrists();
     this._recomputeBeltTarget();
   }
 

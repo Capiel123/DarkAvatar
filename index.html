@@ -72,22 +72,44 @@
         </span>
       </button>
 
-      <!-- Always-visible 50/50 Primary Mode Switcher (fixes tab clipping!) -->
-      <div class="mode-switcher" role="tablist" aria-label="Modo de edição">
+      <!-- Always-visible 3-way Primary Mode Switcher (Closet | Outfits | Corpo) -->
+      <div class="mode-switcher mode-switcher-3" role="tablist" aria-label="Modo de edição">
         <button type="button" class="mode-btn is-active" data-mode="closet" role="tab" aria-selected="true">
           Closet
         </button>
+        <button type="button" class="mode-btn" data-mode="outfits" role="tab" aria-selected="false">
+          Outfits
+        </button>
         <button type="button" class="mode-btn" data-mode="character" role="tab" aria-selected="false">
-          Corpo &amp; Rosto
+          Corpo
         </button>
       </div>
 
-      <!-- 4-column Closet Sub-tabs (NO horizontal overflow!) -->
-      <nav id="closet-subtabs" class="closet-subtabs" role="tablist" aria-label="Categorias do closet"></nav>
+      <!-- Scrollable Closet Category Tabs -->
+      <nav id="closet-subtabs" class="closet-subtabs closet-subtabs-scroll" role="tablist" aria-label="Categorias do closet"></nav>
+
+      <!-- Closet Filter & Accessory Subfilter Bar -->
+      <div id="closet-filters" class="closet-filters">
+        <div id="accessory-subfilters" class="filter-row" hidden></div>
+        <div class="filter-row">
+          <button type="button" class="filter-pill is-active" data-filter="all">Todos</button>
+          <button type="button" class="filter-pill" data-filter="owned">No Guarda-Roupa</button>
+          <button type="button" class="filter-pill" data-filter="favorites">★ Favoritos</button>
+        </div>
+      </div>
 
       <div id="panel-content" class="panel-content">
         <!-- Closet Items Grid -->
         <div id="closet-grid" class="closet-grid" role="region" aria-label="Peças modulares"></div>
+
+        <!-- Fits-Style Outfits Panel -->
+        <div id="outfits-panel" class="outfits-panel is-panel-hidden" role="region" aria-label="Outfits salvos" hidden>
+          <div class="outfit-save-row">
+            <input type="text" id="outfit-name-input" class="outfit-input" placeholder="Nome do look (ex: Dark Night)" maxlength="32" />
+            <button type="button" id="save-outfit-btn" class="outfit-save-btn">Salvar Look</button>
+          </div>
+          <div id="outfits-list" class="outfits-list"></div>
+        </div>
 
         <!-- Corpo & Rosto Inspector (Hair 3D previews + Beard + Shape Keys) -->
         <div id="body-panel" class="body-panel is-panel-hidden" role="region" aria-label="Corpo e rosto" hidden>

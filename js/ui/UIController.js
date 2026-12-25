@@ -9,6 +9,10 @@ export class UIController {
   constructor(config, {
     onSelectCamera,
     onToggleItem,
+    onSetAttachment,
+    getAttachment,
+    onSaveOutfit,
+    onApplyOutfit,
     onSelectHair,
     onToggleBeard,
     onChangeMorph,
@@ -20,6 +24,10 @@ export class UIController {
     this.config = config;
     this.onSelectCamera = onSelectCamera;
     this.onToggleItem = onToggleItem;
+    this.onSetAttachment = onSetAttachment;
+    this.getAttachment = getAttachment;
+    this.onSaveOutfit = onSaveOutfit;
+    this.onApplyOutfit = onApplyOutfit;
     this.onSelectHair = onSelectHair;
     this.onToggleBeard = onToggleBeard;
     this.onChangeMorph = onChangeMorph;
@@ -31,7 +39,13 @@ export class UIController {
     this.panelEl = document.getElementById('editor-panel');
     this.modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
     this.subtabsEl = document.getElementById('closet-subtabs');
+    this.closetFiltersEl = document.getElementById('closet-filters');
+    this.accSubfiltersEl = document.getElementById('accessory-subfilters');
     this.closetGridEl = document.getElementById('closet-grid');
+    this.outfitsPanelEl = document.getElementById('outfits-panel');
+    this.outfitNameInputEl = document.getElementById('outfit-name-input');
+    this.saveOutfitBtnEl = document.getElementById('save-outfit-btn');
+    this.outfitsListEl = document.getElementById('outfits-list');
     this.bodyPanelEl = document.getElementById('body-panel');
     this.hairGridEl = document.getElementById('hair-grid');
     this.beardBtnEl = document.getElementById('beard-toggle');
@@ -53,8 +67,12 @@ export class UIController {
     this.closetCategories = config.categories.filter((c) => c.type === 'closet');
     this.activeMode = 'closet';
     this.activeCategoryId = this.closetCategories[0]?.id || 'tronco';
+    this.activeFilter = 'all'; // 'all' | 'owned' | 'favorites'
+    this.activeAccSubfilter = 'all';
     this.activeHairId = config.hairOptions.find((h) => h.default)?.id || config.hairOptions[0]?.id;
     this.equippedIds = new Set(config.items.filter((i) => i.defaultEquipped).map((i) => i.id));
+    this.favoriteItemIds = this._loadFavoriteItems();
+    this.savedOutfits = this._loadSavedOutfits();
     this.thumbUrls = new Map();
     this.hairThumbUrls = new Map();
     this.sliderInputs = new Map();
@@ -63,8 +81,40 @@ export class UIController {
 
     this._bindStaticControls();
     this._renderSubtabs();
+    this._renderAccessorySubfilters();
     this._renderHairCards();
+    this._renderOutfitsList();
     this.setMode('closet');
+  }
+
+  _loadFavoriteItems() {
+    try {
+      const raw = localStorage.getItem('darkavatar_fav_items');
+      return new Set(raw ? JSON.parse(raw) : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  _saveFavoriteItems() {
+    try {
+      localStorage.setItem('darkavatar_fav_items', JSON.stringify(Array.from(this.favoriteItemIds)));
+    } catch {}
+  }
+
+  _loadSavedOutfits() {
+    try {
+      const raw = localStorage.getItem('darkavatar_outfits');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  _persistSavedOutfits() {
+    try {
+      localStorage.setItem('darkavatar_outfits', JSON.stringify(this.savedOutfits));
+    } catch {}
   }
 
   _bindStaticControls() {
@@ -128,6 +178,124 @@ export class UIController {
     this.recenterBtnEl?.addEventListener('click', () => {
       this.onRecenter?.();
     });
+
+    // Closet filter pills (Todos / No Guarda-Roupa / Favoritos)
+    document.querySelectorAll('[data-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.activeFilter = btn.dataset.filter;
+        document.querySelectorAll('[data-filter]').forEach((b) => {
+          b.classList.toggle('is-active', b.dataset.filter === this.activeFilter);
+        });
+        this._renderClosetCards(this.activeCategoryId);
+      });
+    });
+
+    // Save current outfit (Fits-style)
+    this.saveOutfitBtnEl?.addEventListener('click', () => {
+      const state = this.onSaveOutfit?.();
+      if (!state) return;
+      const rawName = (this.outfitNameInputEl?.value || '').trim();
+      const name = rawName || `Look #${this.savedOutfits.length + 1}`;
+      this.savedOutfits.unshift({
+        id: `outfit_${Date.now()}`,
+        name,
+        favorite: false,
+        itemCount: (state.equippedIds || []).length,
+        state,
+      });
+      if (this.outfitNameInputEl) this.outfitNameInputEl.value = '';
+      this._persistSavedOutfits();
+      this._renderOutfitsList();
+    });
+  }
+
+  _renderAccessorySubfilters() {
+    if (!this.accSubfiltersEl) return;
+    this.accSubfiltersEl.innerHTML = '';
+    for (const sf of this.config.accessorySubfilters || []) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `filter-pill${sf.id === this.activeAccSubfilter ? ' is-active' : ''}`;
+      btn.dataset.accSub = sf.id;
+      btn.textContent = sf.label;
+      btn.addEventListener('click', () => {
+        this.activeAccSubfilter = sf.id;
+        this.accSubfiltersEl.querySelectorAll('[data-acc-sub]').forEach((b) => {
+          b.classList.toggle('is-active', b.dataset.accSub === sf.id);
+        });
+        this._renderClosetCards(this.activeCategoryId);
+      });
+      this.accSubfiltersEl.appendChild(btn);
+    }
+  }
+
+  _renderOutfitsList() {
+    if (!this.outfitsListEl) return;
+    this.outfitsListEl.innerHTML = '';
+    if (!this.savedOutfits.length) {
+      const empty = document.createElement('div');
+      empty.className = 'card-sub';
+      empty.textContent = 'Nenhum look salvo ainda. Monte seu visual no Closet e clique em "Salvar Look".';
+      this.outfitsListEl.appendChild(empty);
+      return;
+    }
+    const sorted = [...this.savedOutfits].sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)));
+    for (const outfit of sorted) {
+      const card = document.createElement('div');
+      card.className = 'outfit-card';
+
+      const info = document.createElement('div');
+      info.className = 'outfit-card-info';
+      const nm = document.createElement('span');
+      nm.className = 'outfit-card-name';
+      nm.textContent = outfit.name;
+      const meta = document.createElement('span');
+      meta.className = 'outfit-card-meta';
+      meta.textContent = `${outfit.itemCount || outfit.state?.equippedIds?.length || 0} peças`;
+      info.append(nm, meta);
+
+      const acts = document.createElement('div');
+      acts.className = 'outfit-card-actions';
+
+      const wearBtn = document.createElement('button');
+      wearBtn.type = 'button';
+      wearBtn.className = 'outfit-act-btn is-primary';
+      wearBtn.textContent = 'Vestir';
+      wearBtn.addEventListener('click', async () => {
+        wearBtn.textContent = '...';
+        try {
+          await this.onApplyOutfit?.(outfit.state);
+        } finally {
+          wearBtn.textContent = 'Vestir';
+        }
+      });
+
+      const favBtn = document.createElement('button');
+      favBtn.type = 'button';
+      favBtn.className = `outfit-act-btn${outfit.favorite ? ' is-fav' : ''}`;
+      favBtn.textContent = outfit.favorite ? '★' : '☆';
+      favBtn.title = 'Favoritar outfit';
+      favBtn.addEventListener('click', () => {
+        outfit.favorite = !outfit.favorite;
+        this._persistSavedOutfits();
+        this._renderOutfitsList();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'outfit-act-btn';
+      delBtn.textContent = '×';
+      delBtn.title = 'Excluir outfit';
+      delBtn.addEventListener('click', () => {
+        this.savedOutfits = this.savedOutfits.filter((o) => o.id !== outfit.id);
+        this._persistSavedOutfits();
+        this._renderOutfitsList();
+      });
+
+      acts.append(wearBtn, favBtn, delBtn);
+      card.append(info, acts);
+      this.outfitsListEl.appendChild(card);
+    }
   }
 
   _expandMobileDrawer() {
@@ -356,7 +524,7 @@ export class UIController {
   }
 
   setMode(mode) {
-    this.activeMode = mode === 'character' ? 'character' : 'closet';
+    this.activeMode = mode === 'character' ? 'character' : mode === 'outfits' ? 'outfits' : 'closet';
 
     this.modeBtns.forEach((btn) => {
       const active = btn.dataset.mode === this.activeMode;
@@ -364,24 +532,34 @@ export class UIController {
       btn.setAttribute('aria-selected', String(active));
     });
 
-    if (this.activeMode === 'character') {
-      this.subtabsEl.hidden = true;
-      this.subtabsEl.classList.add('is-panel-hidden');
-      this.closetGridEl.hidden = true;
-      this.closetGridEl.classList.add('is-panel-hidden');
-      this.bodyPanelEl.hidden = false;
-      this.bodyPanelEl.classList.remove('is-panel-hidden');
-      if (this.drawerLabelEl) this.drawerLabelEl.textContent = 'Corpo & Rosto';
-      return;
-    }
+    const showCloset = this.activeMode === 'closet';
+    const showOutfits = this.activeMode === 'outfits';
+    const showBody = this.activeMode === 'character';
 
-    this.bodyPanelEl.hidden = true;
-    this.bodyPanelEl.classList.add('is-panel-hidden');
-    this.subtabsEl.hidden = false;
-    this.subtabsEl.classList.remove('is-panel-hidden');
-    this.closetGridEl.hidden = false;
-    this.closetGridEl.classList.remove('is-panel-hidden');
-    this.setActiveCategory(this.activeCategoryId);
+    this.subtabsEl.hidden = !showCloset;
+    this.subtabsEl.classList.toggle('is-panel-hidden', !showCloset);
+    if (this.closetFiltersEl) {
+      this.closetFiltersEl.hidden = !showCloset;
+      this.closetFiltersEl.classList.toggle('is-panel-hidden', !showCloset);
+    }
+    this.closetGridEl.hidden = !showCloset;
+    this.closetGridEl.classList.toggle('is-panel-hidden', !showCloset);
+
+    if (this.outfitsPanelEl) {
+      this.outfitsPanelEl.hidden = !showOutfits;
+      this.outfitsPanelEl.classList.toggle('is-panel-hidden', !showOutfits);
+    }
+    this.bodyPanelEl.hidden = !showBody;
+    this.bodyPanelEl.classList.toggle('is-panel-hidden', !showBody);
+
+    if (showBody) {
+      if (this.drawerLabelEl) this.drawerLabelEl.textContent = 'Corpo & Rosto';
+    } else if (showOutfits) {
+      if (this.drawerLabelEl) this.drawerLabelEl.textContent = 'Outfits Salvos';
+      this._renderOutfitsList();
+    } else {
+      this.setActiveCategory(this.activeCategoryId);
+    }
   }
 
   setActiveCategory(catId) {
@@ -389,9 +567,16 @@ export class UIController {
       this.setMode('character');
       return;
     }
+    if (catId === 'outfits') {
+      this.setMode('outfits');
+      return;
+    }
     this.activeCategoryId = catId;
     const cat = this.closetCategories.find((c) => c.id === catId);
     if (this.drawerLabelEl && cat) this.drawerLabelEl.textContent = `Closet · ${cat.label}`;
+    if (this.accSubfiltersEl) {
+      this.accSubfiltersEl.hidden = catId !== 'acessorios';
+    }
 
     this.subtabsEl.querySelectorAll('.tab-btn').forEach((b) => {
       const active = b.dataset.category === catId;
@@ -407,13 +592,50 @@ export class UIController {
   _renderClosetCards(catId) {
     this.closetGridEl.innerHTML = '';
     this.cardEls.clear();
-    const items = this.config.items.filter((it) => it.category === catId);
+    let items = this.config.items.filter((it) => it.category === catId);
+    if (catId === 'acessorios' && this.activeAccSubfilter !== 'all') {
+      items = items.filter((it) => it.subCategory === this.activeAccSubfilter);
+    }
+    if (this.activeFilter === 'owned') {
+      items = items.filter((it) => it.owned !== false);
+    } else if (this.activeFilter === 'favorites') {
+      items = items.filter((it) => this.favoriteItemIds.has(it.id));
+    }
+
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'card-sub';
+      empty.textContent = 'Nenhuma peça neste filtro.';
+      this.closetGridEl.appendChild(empty);
+      return;
+    }
 
     for (const item of items) {
+      const cardWrap = document.createElement('div');
+      cardWrap.className = 'garment-card-wrap';
+
       const card = document.createElement('button');
       card.type = 'button';
       card.className = `garment-card${this.equippedIds.has(item.id) ? ' is-equipped' : ''}`;
       card.dataset.itemId = item.id;
+
+      // Favorite star button
+      const favBtn = document.createElement('span');
+      const isFav = this.favoriteItemIds.has(item.id);
+      favBtn.className = `fav-star-btn${isFav ? ' is-fav' : ''}`;
+      favBtn.textContent = isFav ? '★' : '☆';
+      favBtn.title = 'Favoritar peça';
+      favBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.favoriteItemIds.has(item.id)) {
+          this.favoriteItemIds.delete(item.id);
+        } else {
+          this.favoriteItemIds.add(item.id);
+        }
+        this._saveFavoriteItems();
+        this._renderClosetCards(this.activeCategoryId);
+      });
+      card.appendChild(favBtn);
 
       const wrap = document.createElement('div');
       wrap.className = 'card-thumb-wrap';
@@ -440,24 +662,92 @@ export class UIController {
       nm.className = 'card-name';
       nm.textContent = item.name;
       meta.appendChild(nm);
-      if (item.subtitle) {
+
+      const subText = [item.brand, item.itemType].filter(Boolean).join(' · ') || item.subtitle;
+      if (subText) {
         const sub = document.createElement('span');
         sub.className = 'card-sub';
-        sub.textContent = item.subtitle;
+        sub.textContent = subText;
         meta.appendChild(sub);
       }
+
+      // Classification tags: metal, fabric, owned
+      const tags = document.createElement('div');
+      tags.className = 'card-tags';
+      if (item.metal) {
+        const t = document.createElement('span');
+        t.className = 'card-tag is-metal';
+        t.textContent = item.metal;
+        tags.appendChild(t);
+      } else if (item.fabric) {
+        const t = document.createElement('span');
+        t.className = 'card-tag';
+        t.textContent = item.fabric;
+        tags.appendChild(t);
+      }
+      if (item.owned) {
+        const t = document.createElement('span');
+        t.className = 'card-tag is-owned';
+        t.textContent = '✓ Meu';
+        tags.appendChild(t);
+      }
+      meta.appendChild(tags);
 
       card.append(wrap, meta);
       card.addEventListener('click', async () => {
         card.classList.add('is-loading');
         try {
           await this.onToggleItem(item.id);
+          this._renderClosetCards(this.activeCategoryId);
         } finally {
           card.classList.remove('is-loading');
         }
       });
 
-      this.closetGridEl.appendChild(card);
+      cardWrap.appendChild(card);
+
+      // Inline wrist / finger placement selector for modular hand accessories!
+      if (item.attachMode === 'wrist' || item.attachMode === 'finger') {
+        const att = this.getAttachment?.(item.id) || item.defaultAttach || { side: 'left', finger: 'index' };
+        const ctrl = document.createElement('div');
+        ctrl.className = 'attach-controls';
+
+        const sideRow = document.createElement('div');
+        sideRow.className = 'attach-row';
+        for (const [sKey, sLabel] of [['left', 'Esq'], ['right', 'Dir']]) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `attach-btn${att.side === sKey ? ' is-active' : ''}`;
+          b.textContent = item.attachMode === 'wrist' ? `Pulso ${sLabel}` : `Mão ${sLabel}`;
+          b.addEventListener('click', async () => {
+            await this.onSetAttachment?.(item.id, { side: sKey });
+            this._renderClosetCards(this.activeCategoryId);
+          });
+          sideRow.appendChild(b);
+        }
+        ctrl.appendChild(sideRow);
+
+        if (item.attachMode === 'finger') {
+          const fRow = document.createElement('div');
+          fRow.className = 'attach-row';
+          for (const [fKey, fLabel] of [['thumb', 'Pol'], ['index', 'Ind'], ['middle', 'Méd'], ['ring', 'Ane'], ['pinky', 'Min']]) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = `attach-btn${att.finger === fKey ? ' is-active' : ''}`;
+            b.textContent = fLabel;
+            b.addEventListener('click', async () => {
+              await this.onSetAttachment?.(item.id, { finger: fKey });
+              this._renderClosetCards(this.activeCategoryId);
+            });
+            fRow.appendChild(b);
+          }
+          ctrl.appendChild(fRow);
+        }
+
+        cardWrap.appendChild(ctrl);
+      }
+
+      this.closetGridEl.appendChild(cardWrap);
       this.cardEls.set(item.id, card);
     }
   }

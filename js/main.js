@@ -117,6 +117,19 @@ async function boot() {
       await avatar.toggleItem(id);
       ui.syncEquipped(avatar.equippedIds);
     },
+    onSetAttachment: async (id, patch) => {
+      await avatar.setItemAttachment(id, patch);
+      ui.syncEquipped(avatar.equippedIds);
+    },
+    getAttachment: (id) => avatar.getItemAttachment(id),
+    onSaveOutfit: () => avatar.exportOutfitState(),
+    onApplyOutfit: async (state) => {
+      await avatar.applyOutfitState(state);
+      ui.syncEquipped(avatar.equippedIds);
+      ui.setActiveHair(avatar.hairOptionId);
+      ui.setBeardState(avatar.beardEnabled);
+      ui.updateBeltStatus(avatar.currentBeltMorph);
+    },
     onSelectHair: async (hairId) => {
       await avatar.setHairOption(hairId);
     },

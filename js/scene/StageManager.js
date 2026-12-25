@@ -110,11 +110,11 @@ export class StageManager {
     ctx.fillStyle = '#07080b';
     ctx.fillRect(0, 0, size, size);
 
-    // Subtle dark obsidian radial pool (avoids washed-out grey floor!)
+    // Subtle dark obsidian radial pool (lifted slightly in center so directional shadows read clearly!)
     const grad = ctx.createRadialGradient(half, half, 6, half, half, half);
-    grad.addColorStop(0, 'rgba(72, 82, 104, 0.14)');
-    grad.addColorStop(0.26, 'rgba(30, 34, 44, 0.06)');
-    grad.addColorStop(0.65, 'rgba(10, 11, 15, 0.02)');
+    grad.addColorStop(0, 'rgba(92, 104, 130, 0.30)');
+    grad.addColorStop(0.28, 'rgba(42, 48, 62, 0.16)');
+    grad.addColorStop(0.65, 'rgba(14, 16, 22, 0.05)');
     grad.addColorStop(1, 'rgba(6, 6, 9, 0.0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
@@ -167,6 +167,36 @@ export class StageManager {
     floor.receiveShadow = true;
     this.stageGroup.add(floor);
     this.walkFloor = floor;
+
+    // Dedicated lightweight ShadowMaterial catcher so cast shadow from keyLight reads crisply on mobile (zero extra light cost!)
+    const shadowCatcher = new THREE.Mesh(
+      new THREE.CircleGeometry(4.5, 48),
+      new THREE.ShadowMaterial({ opacity: 0.62, depthWrite: false }),
+    );
+    shadowCatcher.rotation.x = -Math.PI / 2;
+    shadowCatcher.position.y = 0.0022;
+    shadowCatcher.receiveShadow = true;
+    this.stageGroup.add(shadowCatcher);
+
+    // Lightweight soft contact AO blob under avatar feet (follows avatar smoothly)
+    const aoCanvas = document.createElement('canvas');
+    aoCanvas.width = 128;
+    aoCanvas.height = 128;
+    const aoCtx = aoCanvas.getContext('2d');
+    const aoGrad = aoCtx.createRadialGradient(64, 64, 4, 64, 64, 60);
+    aoGrad.addColorStop(0, 'rgba(0, 0, 0, 0.68)');
+    aoGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.28)');
+    aoGrad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
+    aoCtx.fillStyle = aoGrad;
+    aoCtx.fillRect(0, 0, 128, 128);
+    const aoTex = new THREE.CanvasTexture(aoCanvas);
+    this.contactShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.95, 0.95),
+      new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, depthWrite: false }),
+    );
+    this.contactShadow.rotation.x = -Math.PI / 2;
+    this.contactShadow.position.y = 0.0025;
+    this.stageGroup.add(this.contactShadow);
 
     // Scrolling treadmill grid overlay for walk-in-place grounding
     const gridCanvas = document.createElement('canvas');
@@ -330,6 +360,9 @@ export class StageManager {
   }
 
   followTarget(pos) {
+    if (this.contactShadow) {
+      this.contactShadow.position.set(pos.x, 0.0025, pos.z);
+    }
     if (!this.keyLight) return;
     this.keyLight.target.position.set(pos.x, 0.9, pos.z);
     this.keyLight.position.set(pos.x - 1.65, 2.45, pos.z + 2.15);
