@@ -1,6 +1,6 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V2.5",
+  "version": "V2.6",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
@@ -211,6 +211,7 @@
       "metal": "Prata",
       "owned": true,
       "cullBodyParts": ["Avatar_Corpo_Pernas", "Avatar_Corpo_Tornozelo"],
+      "cullGarmentParts": ["Cueca_CH_Verde", "Cueca_Base"],
       "path": "./assets/models/calca_carpenter.glb",
       "defaultEquipped": true,
       "controlsBeltMorph": true,
@@ -229,6 +230,7 @@
       "metal": "Bronze",
       "owned": true,
       "cullBodyParts": ["Avatar_Corpo_Pernas", "Avatar_Corpo_Tornozelo"],
+      "cullGarmentParts": ["Cueca_CH_Verde", "Cueca_Base"],
       "path": "./assets/models/calca_jeans_reta.glb",
       "defaultEquipped": false,
       "controlsBeltMorph": true,
@@ -246,6 +248,7 @@
       "fabric": "Mesh Poliéster",
       "metal": "Dourado (ponteira)",
       "owned": true,
+      "cullGarmentParts": ["Cueca_CH_Verde", "Cueca_Base"],
       "path": "./assets/models/shorts_nike_preto.glb",
       "defaultEquipped": false,
       "controlsBeltMorph": false,
