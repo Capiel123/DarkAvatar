@@ -292,7 +292,7 @@ async function boot() {
   if (idleCfg) {
     ui.setProgress(38, 'Carregando animação Mixamo Idle...');
     const idleGltf = await gltfLoader.loadAsync(idleCfg.path);
-    const ok = animMgr.registerGLTFClip(idleCfg.id, idleGltf, idleCfg.loop !== false, idleCfg.clipName || null);
+    const ok = animMgr.registerGLTFClip(idleCfg.id, idleGltf, idleCfg.loop !== false, idleCfg.clipName || null, Number(idleCfg.timeScale) || 1);
     if (ok) {
       animMgr.play(idleCfg.id, 0);
       ui.setAnimStatus(`${idleCfg.label} ativo`);
@@ -304,7 +304,7 @@ async function boot() {
     walkSpeed = Number(walkCfg.walkSpeed) || 1.127;
     ui.setProgress(48, 'Carregando animação de caminhada...');
     const walkGltf = await gltfLoader.loadAsync(walkCfg.path);
-    const walkOk = animMgr.registerGLTFClip(walkCfg.id, walkGltf, walkCfg.loop !== false, walkCfg.clipName || null);
+    const walkOk = animMgr.registerGLTFClip(walkCfg.id, walkGltf, walkCfg.loop !== false, walkCfg.clipName || null, Number(walkCfg.timeScale) || 1);
     if (!walkOk) {
       console.warn('[DarkAvatar] Failed to register walk clip:', walkCfg.clipName || walkCfg.id);
     }
@@ -313,7 +313,7 @@ async function boot() {
   if (knockCfg) {
     try {
       const knockGltf = await gltfLoader.loadAsync(knockCfg.path);
-      animMgr.registerGLTFClip(knockCfg.id, knockGltf, false, knockCfg.clipName || null);
+      animMgr.registerGLTFClip(knockCfg.id, knockGltf, false, knockCfg.clipName || null, Number(knockCfg.timeScale) || 1);
       animMgr.mixer.addEventListener('finished', (e) => {
         if (knockPlaying && e.action === animMgr.actions.get('knock')) {
           knockPlaying = false;

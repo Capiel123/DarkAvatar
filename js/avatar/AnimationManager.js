@@ -15,6 +15,7 @@ export class AnimationManager {
     this.mixer = new THREE.AnimationMixer(rootObject);
     this.clips = new Map();
     this.actions = new Map();
+    this.timeScales = new Map();
     this.currentId = null;
 
     // Build canonical lookup -> actual Three.js bone object name
@@ -46,7 +47,7 @@ export class AnimationManager {
     return new THREE.AnimationClip(clip.name || 'Idle', clip.duration, tracks);
   }
 
-  registerGLTFClip(id, gltf, loop = true, preferredName = null) {
+  registerGLTFClip(id, gltf, loop = true, preferredName = null, defaultTimeScale = 1) {
     if (!gltf?.animations?.length) {
       console.warn(`[AnimationManager] No animations found in clip "${id}"`);
       return false;
@@ -69,6 +70,7 @@ export class AnimationManager {
     action.clampWhenFinished = !loop;
     action.enabled = true;
     this.actions.set(id, action);
+    this.timeScales.set(id, Number(defaultTimeScale) || 1);
     return retargeted.tracks.length > 0;
   }
 
@@ -88,7 +90,7 @@ export class AnimationManager {
     next.stopFading();
     next.reset();
     next.enabled = true;
-    next.setEffectiveTimeScale(1);
+    next.setEffectiveTimeScale(this.timeScales.get(id) ?? 1);
     next.setEffectiveWeight(1);
     next.play();
     if (prev && prev !== next) {
