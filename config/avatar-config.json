@@ -1,6 +1,6 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V2.0",
+  "version": "V2.1",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
