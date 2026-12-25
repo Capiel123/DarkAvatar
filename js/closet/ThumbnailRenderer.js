@@ -30,23 +30,23 @@ export class ThumbnailRenderer {
     this._renderer.setSize(this.size, this.size, false);
     this._renderer.outputColorSpace = THREE.SRGBColorSpace;
     this._renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this._renderer.toneMappingExposure = 1.22;
+    this._renderer.toneMappingExposure = 1.06;
 
     this._scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(this._renderer);
     const room = new RoomEnvironment();
     this._envRT = pmrem.fromScene(room, 0.04);
     this._scene.environment = this._envRT.texture;
-    this._scene.environmentIntensity = 0.85;
+    this._scene.environmentIntensity = 0.72;
     room.dispose();
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight(0xd8e2f8, 0x101218, 0.72);
+    const hemi = new THREE.HemisphereLight(0xd8e2f8, 0x0c0e14, 0.48);
     this._scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xfff0e4, 2.55);
+    const key = new THREE.DirectionalLight(0xfff0e4, 2.15);
     key.position.set(-1.5, 2.2, 2.5);
     this._scene.add(key);
-    const rim = new THREE.DirectionalLight(0xaac4f0, 1.5);
+    const rim = new THREE.DirectionalLight(0xaac4f0, 1.35);
     rim.position.set(1.8, 1.4, -2.0);
     this._scene.add(rim);
   }
@@ -194,8 +194,8 @@ export class ThumbnailRenderer {
           new THREE.Vector3(0.18, eyeCenter.y + 0.14, 0.15),
         )
       : new THREE.Box3(
-          new THREE.Vector3(-0.11, eyeCenter.y - 0.13, -0.12),
-          new THREE.Vector3(0.11, eyeCenter.y + 0.13, 0.12),
+          new THREE.Vector3(-0.145, eyeCenter.y - 0.19, -0.14),
+          new THREE.Vector3(0.145, eyeCenter.y + 0.14, 0.14),
         );
 
     const cfg = opt.thumbCamera || { azimuth: 28, elevation: 6, distanceScale: 1.15 };

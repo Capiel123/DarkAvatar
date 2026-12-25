@@ -42,12 +42,30 @@ export class CameraController {
     });
   }
 
-  goToPreset(id, instant = false) {
+  followDelta(dx, dz) {
+    if (!dx && !dz) return;
+    this.camera.position.x += dx;
+    this.camera.position.z += dz;
+    this.controls.target.x += dx;
+    this.controls.target.z += dz;
+    if (this._goalPos) {
+      this._goalPos.x += dx;
+      this._goalPos.z += dz;
+    }
+    if (this._goalTarget) {
+      this._goalTarget.x += dx;
+      this._goalTarget.z += dz;
+    }
+  }
+
+  goToPreset(id, instant = false, anchor = null) {
     const preset = this.presets[id];
     if (!preset) return;
     this.activePreset = id;
-    const pos = new THREE.Vector3(...preset.position);
-    const tgt = new THREE.Vector3(...preset.target);
+    const ox = anchor ? anchor.x : 0;
+    const oz = anchor ? anchor.z : 0;
+    const pos = new THREE.Vector3(preset.position[0] + ox, preset.position[1], preset.position[2] + oz);
+    const tgt = new THREE.Vector3(preset.target[0] + ox, preset.target[1], preset.target[2] + oz);
     if (instant) {
       this.camera.position.copy(pos);
       this.controls.target.copy(tgt);

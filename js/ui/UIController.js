@@ -12,7 +12,10 @@ export class UIController {
     onSelectHair,
     onToggleBeard,
     onChangeMorph,
+    onChangeSlider,
     onResetMorphs,
+    onToggleWalk,
+    onRecenter,
   }) {
     this.config = config;
     this.onSelectCamera = onSelectCamera;
@@ -20,7 +23,10 @@ export class UIController {
     this.onSelectHair = onSelectHair;
     this.onToggleBeard = onToggleBeard;
     this.onChangeMorph = onChangeMorph;
+    this.onChangeSlider = onChangeSlider;
     this.onResetMorphs = onResetMorphs;
+    this.onToggleWalk = onToggleWalk;
+    this.onRecenter = onRecenter;
 
     this.panelEl = document.getElementById('editor-panel');
     this.modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
@@ -35,6 +41,9 @@ export class UIController {
     this.drawerLabelEl = document.getElementById('drawer-active-label');
     this.desktopToggleEl = document.getElementById('desktop-panel-toggle');
     this.animStatusEl = document.getElementById('anim-status');
+    this.animToggleBtnEl = document.getElementById('anim-toggle-btn');
+    this.recenterBtnEl = document.getElementById('recenter-btn');
+    this.walkHintEl = document.getElementById('walk-hint');
     this.beltStatusEl = document.getElementById('belt-status');
     this.loadingOverlayEl = document.getElementById('loading-overlay');
     this.loadingTextEl = document.getElementById('loading-text');
@@ -96,13 +105,28 @@ export class UIController {
       this.onToggleBeard(isOn);
     });
 
-    // Reset body morphs
+    // Reset body morphs / bipolar sliders back to center (Normal)
     this.resetBodyBtnEl.addEventListener('click', () => {
       this.onResetMorphs();
-      for (const { input, valEl } of this.sliderInputs.values()) {
+      for (const { input, valEl, isBipolar, midLabel } of this.sliderInputs.values()) {
         input.value = '0';
-        valEl.textContent = '0%';
+        if (isBipolar) {
+          this._updateBipolarTrack(input, 0);
+          valEl.textContent = midLabel || 'Normal';
+        } else {
+          valEl.textContent = '0%';
+        }
       }
+    });
+
+    // Manual Idle / Walk toggle button in footer
+    this.animToggleBtnEl?.addEventListener('click', () => {
+      this.onToggleWalk?.();
+    });
+
+    // Recenter button when avatar walks away from stage origin
+    this.recenterBtnEl?.addEventListener('click', () => {
+      this.onRecenter?.();
     });
   }
 
@@ -218,10 +242,24 @@ export class UIController {
     img.src = dataUrl;
   }
 
-  renderBodyMorphSliders(morphs) {
+  _updateBipolarTrack(input, value) {
+    const pct = (value + 1) * 50;
+    const start = Math.min(50, pct);
+    const end = Math.max(50, pct);
+    input.style.setProperty('--fill-start', `${start.toFixed(1)}%`);
+    input.style.setProperty('--fill-end', `${end.toFixed(1)}%`);
+  }
+
+  _formatBipolarLabel(value, midLabel = 'Normal') {
+    const pct = Math.round(value * 100);
+    if (Math.abs(pct) < 2) return midLabel;
+    return pct > 0 ? `+${pct}%` : `${pct}%`;
+  }
+
+  renderBodyMorphSliders(slidersOrMorphs) {
     this.slidersEl.innerHTML = '';
     this.sliderInputs.clear();
-    if (!morphs.length) {
+    if (!slidersOrMorphs.length) {
       const empty = document.createElement('div');
       empty.className = 'card-sub';
       empty.textContent = 'Nenhum Shape Key corporal encontrado.';
@@ -229,39 +267,86 @@ export class UIController {
       return;
     }
 
-    for (const { key, label } of morphs) {
+    for (const item of slidersOrMorphs) {
+      const isBipolar = Boolean(item.negKey && item.posKey);
+      const keyId = isBipolar ? item.id : item.key;
       const row = document.createElement('div');
       row.className = 'slider-row';
 
       const head = document.createElement('div');
       head.className = 'slider-head';
       const lab = document.createElement('label');
-      lab.htmlFor = `morph-${key}`;
-      lab.textContent = label;
+      lab.htmlFor = `morph-${keyId}`;
+      lab.textContent = item.label;
       const valEl = document.createElement('span');
       valEl.className = 'slider-val';
-      valEl.textContent = '0%';
+      valEl.textContent = isBipolar ? (item.midLabel || 'Normal') : '0%';
       head.append(lab, valEl);
 
       const input = document.createElement('input');
       input.type = 'range';
-      input.id = `morph-${key}`;
+      input.id = `morph-${keyId}`;
       input.className = 'slider-input';
-      input.dataset.morphKey = key;
-      input.min = '0';
+      input.dataset.morphKey = keyId;
+      input.min = isBipolar ? '-1' : '0';
       input.max = '1';
-      input.step = '0.01';
+      input.step = isBipolar ? '0.02' : '0.01';
       input.value = '0';
-      input.addEventListener('input', () => {
-        const v = Number(input.value);
-        valEl.textContent = `${Math.round(v * 100)}%`;
-        this.onChangeMorph(key, v);
-      });
 
-      row.append(head, input);
+      if (isBipolar) {
+        const wrap = document.createElement('div');
+        wrap.className = 'slider-track-wrap';
+        const tick = document.createElement('span');
+        tick.className = 'slider-center-tick';
+        tick.setAttribute('aria-hidden', 'true');
+        this._updateBipolarTrack(input, 0);
+        wrap.append(tick, input);
+
+        const ends = document.createElement('div');
+        ends.className = 'slider-ends';
+        const eNeg = document.createElement('span');
+        eNeg.textContent = item.negLabel || 'Menor';
+        const eMid = document.createElement('span');
+        eMid.className = 'is-mid';
+        eMid.textContent = item.midLabel || 'Normal';
+        const ePos = document.createElement('span');
+        ePos.textContent = item.posLabel || 'Maior';
+        ends.append(eNeg, eMid, ePos);
+
+        input.addEventListener('input', () => {
+          const v = Number(input.value);
+          valEl.textContent = this._formatBipolarLabel(v, item.midLabel || 'Normal');
+          this._updateBipolarTrack(input, v);
+          this.onChangeSlider?.(item.id, v);
+        });
+
+        row.append(head, wrap, ends);
+      } else {
+        input.addEventListener('input', () => {
+          const v = Number(input.value);
+          valEl.textContent = `${Math.round(v * 100)}%`;
+          this.onChangeMorph?.(item.key, v);
+        });
+        row.append(head, input);
+      }
+
       this.slidersEl.appendChild(row);
-      this.sliderInputs.set(key, { input, valEl });
+      this.sliderInputs.set(keyId, { input, valEl, isBipolar, midLabel: item.midLabel || 'Normal' });
     }
+  }
+
+  setWalkUIState(isWalking, isAwayFromOrigin = false) {
+    if (this.animToggleBtnEl) {
+      this.animToggleBtnEl.classList.toggle('is-active', isWalking);
+      this.animToggleBtnEl.textContent = isWalking ? 'Parar' : 'Andar';
+    }
+    if (this.recenterBtnEl) {
+      this.recenterBtnEl.hidden = !isAwayFromOrigin;
+    }
+  }
+
+  fadeWalkHint() {
+    this.walkHintEl?.classList.add('is-faded');
   }
 
   setActiveCameraPill(id) {

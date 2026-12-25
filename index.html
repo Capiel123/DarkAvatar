@@ -48,6 +48,10 @@
           </button>
         </div>
 
+        <button type="button" id="recenter-btn" class="install-btn" hidden title="Voltar ao centro do palco">
+          Centro
+        </button>
+
         <button type="button" id="install-pwa-btn" class="install-btn" hidden>
           Instalar
         </button>
@@ -106,7 +110,7 @@
           <section class="body-section">
             <div class="section-head">
               <h2 class="section-title">Proporções (Shape Keys)</h2>
-              <button type="button" id="reset-body-btn" class="text-btn">Zerar</button>
+              <button type="button" id="reset-body-btn" class="text-btn">Padrão</button>
             </div>
             <div id="morph-sliders" class="morph-sliders"></div>
           </section>
@@ -118,9 +122,17 @@
           <span class="status-led" aria-hidden="true"></span>
           <span id="anim-status">Idle ativo</span>
         </span>
-        <span id="belt-status" class="foot-meta">Cinto_Ativo · 1.0</span>
+        <div class="foot-actions">
+          <button type="button" id="anim-toggle-btn" class="foot-chip" title="Alternar entre Idle e Caminhada">
+            Andar
+          </button>
+          <span id="belt-status" class="foot-meta">Cinto_Ativo · 1.0</span>
+        </div>
       </footer>
     </aside>
+
+    <!-- Subtle walk hint pill (auto-fades after first floor tap) -->
+    <div id="walk-hint" class="walk-hint" aria-hidden="true">Toque no chão para andar</div>
 
     <!-- Minimal Dark Loading Overlay -->
     <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">

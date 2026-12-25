@@ -1,44 +1,29 @@
-# Plano Final: Avatar 3D Pessoal (João Camargo) — v13 Final + App DarkAvatar PWA
+# Plano Final: Avatar 3D Pessoal (João Camargo) — v14 Final + App DarkAvatar V1.4 PWA
 
-**Status:** Versão **v13 Final** e **App Web/Mobile `DarkAvatar` (PWA instalável)** concluídos e validados localmente em desktop (`1280×800`) e mobile (`390×844`) com **0 erros, 0 warnings e 0 falhas de rede** (25/12/2026).
+**Status:** Versão **v14 Final** e **App Web/Mobile `DarkAvatar V1.4` (PWA instalável)** concluídos, validados localmente e prontos para publicação no GitHub Pages (25/12/2026).
 
 ---
 
-## 1. Refinamentos v13 (Blender 5.1)
+## 1. Refinamentos v14 (Blender 5.1 — Rosto v13 100% travado)
 
-| Área | Resultado v13 | Métricas verificadas |
+| Área | Correção v14 | Verificação |
 |---|---|---|
-| **Orelha / lóbulo (`33_fix_earlobe_makehuman_v13.py`)** | Morph nativo MakeHuman (`l/r-ear-lobe-incr.target +0.78`) + escala vertical ampla sem quina triangular | `ear_L/R bot = 1,6007 m` (`+0,50 mm` acima de `nose_tip.z = 1,6002 m`); `max_face_shift = 0,00000 mm` |
-| **Mandíbula & rosto jovem (~25 anos, `29` + `11` + `18`)** | Gônio/queixo suavizados, bochecha inferior menos encovada, pele mais luminosa/limpa e barba mais leve (`max_alpha 0,42`) | Olhos, nariz e lábios travados (`0,00000 mm` de desvio); `NormalMap Strength = 0,30` |
-| **Largura de ombros (`29_refine_v13_anatomy.py`)** | Reduzida em `-3,0 cm` totais (`-1,5 cm` por lado) via translação rígida preservando 100% da definição muscular | `deltoid_max_x: 0,2988 -> 0,2838` (`59,76 -> 56,76 cm`); comprimentos de ossos preservados |
-| **Pose natural dos braços (`26_build_idle_animation.py`)** | *Carrying angle* humano natural (ref `DSC_0292.JPG`), palmas para dentro e polegares para frente | `ARM_OUT=11,5°`, `FORE_OUT=10,5°`, `FORE_FWD=9,0°`, `FORE_TWIST=0,0°`, `outer_pants_gap=+7,88..+12,14 mm`, `min_z=+0,00 mm` |
-| **Ícone `DarkAvatar` (`30_render_darkavatar_icon.py`)** | Macro do olho esquerdo estilo Black Mirror (brilho retangular frio na íris, scanlines sutis, retículo prateado) | `icon-512.png`, `icon-192.png`, `icon-maskable-512.png`, `apple-touch-icon.png`, `favicon.png` |
-| **Exportação modular (`27_export_modular_app_glbs.py`)** | `avatar_joao_final_v13.blend` salvo + `9` GLBs Draco+WebP + `idle_mixamo.glb` | `0` N-gons, `1` `UVMap`, `max_inf <= 4`, `0` nós proibidos glTF, `0` URIs externas |
+| **Rosto e cabeça (`z > 1,525 m`)** | 100% preservados sem alteração de topologia | `max_face_shift = 0,000000 mm` |
+| **Cotovelos e braços (`34_refine_v14`)** | Braços retos em repouso (`42,0° -> 16,0°`), ossos realinhados e pesos suavizados (`342` vértices) | `LForeArm_euler = (-6,6°, +0,3°, +4,7°)` no Idle, perfil natural |
+| **Corte zero (`06_build_hair_zero.py`)** | Stipple em hash 3D contínuo + dilatação UV de `14 px` (RGBA e Normal) + tom mais rico | Risco vertical traseiro eliminado |
+| **Calça Carpenter (`34_refine_v14`)** | Coxas traseiras e externas afastadas e suavizadas (`Basis` + `Cinto_Ativo`) | `min_sd = +9,11 mm`, `0` vértices `< 4 mm`, `0` buracos |
+| **Corrente Cubana (`20_build_chain_cuban.py`)** | Malha `N=192` (`2.348` tris), caimento redondo suave rente ao pescoço/clavícula | `arc_length = 50,00 cm`, `max_gap = 5,87 mm` |
+| **Costas, trapézio, peitoral, clavícula** | Calombo torácico reduzido (`186` v), flancos suavizados (`130` v), trapézio sutil (`146` v), mamilos suavizados com aréola discreta PBR, clavícula esculpida (`94` v) | Validado nos renders frente/perfil/costas |
+| **Cintos (`38_refit_belts_v14.py`)** | Reajustados para fora do novo cós da calça v14 | Ambos `Cinto_Piramides_Preto` e `Cinto_Base_Preto` atualizados |
+| **Rig de cabelo (`34` + `36`)** | `32` ossos deformadores (`22` corpo + `10` `Hair_*`), polaridade validada e pré-folga aplicada | `1.150 -> 24` vértices no frame 8 (`-97,9%`); costas limpas |
+| **Shape Keys bidirecionais (`35`)** | `8` chaves positivas (`*_Mais / *_Menos`) sincronizadas em `8` camadas | `head_delta = 0,00000 mm`, `min_z = +0,0000 m` |
+| **Animações (`36`)** | `Mixamo_Idle` (`0..120`, `4 s`) e `Mixamo_Walk` (`0..32`, `1,07 s`) com `use_fake_user = True` | Ambas salvas em `avatar_joao_final_v14.blend` e exportadas |
 
 ---
 
-## 2. App `DarkAvatar` (PWA Instalável)
+## 2. DarkAvatar V1.4 (PWA)
 
-- **Pasta consolidada:** `C:\Users\joao Gabriel\Documents\DarkAvatar` (`avatar_joao_final_v11.blend` preservado junto ao `avatar_joao_final_v13.blend`).
-- **Correção das abas:** barra primária 50/50 sempre visível **`Closet` | `Corpo & Rosto`** + 4 sub-abas (`Tronco`, `Pernas`, `Calçados`, `Acessórios`) sem corte horizontal.
-- **Previews 3D de cabelo:** `Cabelo Longo 2B` e `Corte Zero` gerados em `256×256` pelo mesmo renderer offscreen de miniaturas.
-- **Iluminação estilo Blender:** HDRI procedural de estúdio dark gótico via `PMREMGenerator` + `1` `DirectionalLight` `1024×1024` + `HemisphereLight` suave + fundo `#060609`.
-- **PWA completa:** `manifest.webmanifest`, `sw.js` (`darkavatar-v1`), `.nojekyll`, botão `Instalar` (`beforeinstallprompt`) e todos os caminhos relativos (`./`).
-
-### Validação no Browser
-- Console/Rede: `0` erros, `0` warnings, `0` status >= 400.
-- Desktop `1280×800`: `7/7` miniaturas de roupas, `2/2` miniaturas 3D de cabelo (`256×256`), `closetDisplay: none` em `Corpo & Rosto`, `Massa_Muscular: 0.7` propagado, `Cinto_Ativo: 1.0 -> 0.0 -> 1.0`, `Mixamo_Idle` ativo (`quatDelta=0.00692`, `66` tracks, `4 s`).
-- Mobile `390×844`: `overflow: false` (`390/390`), drawer recolhível limpo.
-- PWA: `manifest.webmanifest` HTTP 200, `3/3` ícones HTTP 200, Service Worker `activated`, `0` caminhos absolutos.
-
-### Como rodar localmente
-```powershell
-node "C:\Users\joao Gabriel\Documents\DarkAvatar\server.mjs"
-```
-Abra `http://127.0.0.1:4173`.
-
-## 3. Publicação GitHub Pages (PWA Online)
-
+- **Pasta consolidada:** `C:\Users\joao Gabriel\Documents\DarkAvatar` (`v11`, `v13` e `v14` `.blend` preservados localmente fora do Git).
+- **Novidades V1.4:** sliders bipolares centralizados no `Normal`, **Cueca Base** automática ao remover a Cueca CH Verde (removível se quiser), **clique/toque no chão para andar** (`Mixamo_Walk`, mira pulsante, câmera e luz acompanhando), física secundária anti-colisão nos `10` ossos `Hair_*`, miniaturas 3D de cabelo reequilibradas e Service Worker `darkavatar-v2`.
 - **Repositório:** https://github.com/Capiel123/DarkAvatar
 - **App ao vivo (HTTPS / PWA):** https://capiel123.github.io/DarkAvatar/
-- **Branch / Origem:** `main` (`/`, com `.nojekyll`)

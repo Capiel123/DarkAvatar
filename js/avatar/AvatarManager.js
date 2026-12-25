@@ -31,11 +31,17 @@ export class AvatarManager {
     this.hairOptionId = config.hairOptions.find((h) => h.default)?.id || config.hairOptions[0]?.id;
     this.beardEnabled = true;
 
-    // Morph state
+    // Morph state (V1.4 bipolar centered sliders -1..+1 -> paired positive glTF morph targets)
     this.bodyMorphValues = {};
+    this.bodySliderValues = {};
+    this.discoveredBodySliders = [];
     this.discoveredBodyMorphs = [];
     this.currentBeltMorph = 1.0;
     this.targetBeltMorph = 1.0;
+
+    // Real-time Hair_* damped spring states
+    this.hairBones = [];
+    this.hairSprings = new Map();
   }
 
   _tuneMaterialEnv(mesh) {
@@ -89,8 +95,11 @@ export class AvatarManager {
       this.masterBoneMap.set(canonBoneName(b.name), idx);
     });
 
-    // Discover body Shape Keys automatically from corpo.glb
+    // Discover body Shape Keys / bipolar sliders automatically from corpo.glb
     this._discoverBodyMorphs();
+
+    // Locate dynamic Hair_* bones for real-time secondary inertia
+    this._initHairBones();
 
     // Apply initial hair/beard toggles
     await this.setHairOption(this.hairOptionId);
@@ -101,23 +110,66 @@ export class AvatarManager {
       root: this.baseGroup,
       skeleton: this.masterSkeleton,
       bodyMorphs: this.discoveredBodyMorphs,
+      bodySliders: this.discoveredBodySliders,
       meshes,
     };
   }
 
+  _initHairBones() {
+    this.hairBones = [];
+    this.hairSprings.clear();
+    this.baseGroup?.updateMatrixWorld(true);
+    const wanted = new Set(this.config.base.hairBones || []);
+    const qW = new THREE.Quaternion();
+    const dirY = new THREE.Vector3();
+    const axX = new THREE.Vector3();
+    const axZ = new THREE.Vector3();
+    const dx = new THREE.Vector3();
+    const dz = new THREE.Vector3();
+    for (const bone of this.masterSkeleton?.bones || []) {
+      if (wanted.has(bone.name) || bone.name.startsWith('Hair_')) {
+        const isBack = bone.name.includes('Back');
+        const isSideL = bone.name.includes('Side_L');
+        const isTip = bone.name.endsWith('_02');
+        bone.getWorldQuaternion(qW);
+        dirY.set(0, 1, 0).applyQuaternion(qW).normalize();
+        axX.set(1, 0, 0).applyQuaternion(qW).normalize();
+        axZ.set(0, 0, 1).applyQuaternion(qW).normalize();
+        dx.crossVectors(axX, dirY);
+        dz.crossVectors(axZ, dirY);
+        // Back_* outward = toward -Z (back); Side_* outward = toward +Z (front)
+        const pitchSign = isBack ? (dx.z <= 0 ? 1 : -1) : (dx.z >= 0 ? 1 : -1);
+        // Positive roll = toward +X (avatar left); negative roll = toward -X (avatar right)
+        const rollSign = dz.x >= 0 ? 1 : -1;
+        this.hairBones.push({ bone, isBack, isSideL, isTip, pitchSign, rollSign });
+        this.hairSprings.set(bone.name, { pitch: 0, roll: 0, vp: 0, vr: 0 });
+      }
+    }
+  }
+
   _discoverBodyMorphs() {
     this.discoveredBodyMorphs = [];
-    if (!this.bodyMesh?.morphTargetDictionary) return;
+    this.discoveredBodySliders = [];
+    const dict = this.bodyMesh?.morphTargetDictionary;
+    if (!dict) return;
     const hidden = new Set(this.config.hiddenBodyMorphs || []);
     const labels = this.config.morphLabels || {};
 
-    for (const [key] of Object.entries(this.bodyMesh.morphTargetDictionary)) {
+    for (const [key] of Object.entries(dict)) {
       if (hidden.has(key)) continue;
       this.discoveredBodyMorphs.push({
         key,
         label: labels[key] || key.replace(/_/g, ' '),
       });
       this.bodyMorphValues[key] = 0.0;
+    }
+
+    // Build bipolar slider list when paired _Mais / _Menos targets exist
+    for (const spec of this.config.bodySliders || []) {
+      if (dict[spec.posKey] !== undefined && dict[spec.negKey] !== undefined) {
+        this.discoveredBodySliders.push(spec);
+        this.bodySliderValues[spec.id] = 0.0;
+      }
     }
   }
 
@@ -274,8 +326,17 @@ export class AvatarManager {
   }
 
   async toggleItem(id) {
+    const meta = this.config.items.find((it) => it.id === id);
     if (this.equippedIds.has(id)) {
       this.unequipItem(id);
+      // Fallback: removing designer underwear equips Cueca Base automatically;
+      // clicking Cueca Base itself removes it completely!
+      if (meta?.slot === 'underwear' && !meta.isBaseUnderwear) {
+        const baseUw = this.config.items.find((it) => it.slot === 'underwear' && it.isBaseUnderwear);
+        if (baseUw) {
+          await this.equipItem(baseUw.id);
+        }
+      }
       return false;
     }
     await this.equipItem(id);
@@ -338,9 +399,77 @@ export class AvatarManager {
     }
   }
 
+  setBodySlider(id, value) {
+    const spec = this.discoveredBodySliders.find((s) => s.id === id);
+    if (!spec) return;
+    const v = Math.max(-1, Math.min(1, Number(value) || 0));
+    this.bodySliderValues[id] = v;
+    this.setBodyMorph(spec.posKey, Math.max(0, v));
+    this.setBodyMorph(spec.negKey, Math.max(0, -v));
+  }
+
   resetBodyMorphs() {
+    for (const spec of this.discoveredBodySliders) {
+      this.bodySliderValues[spec.id] = 0;
+    }
     for (const item of this.discoveredBodyMorphs) {
       this.setBodyMorph(item.key, 0);
+    }
+  }
+
+  /**
+   * Additive damped-spring secondary inertia for Hair_* bones driven by locomotion
+   * acceleration and turn velocity. Strictly clamped outward so hair NEVER clips back/shoulders!
+   */
+  updateHairDynamics(dt, yawVel = 0, accelLocalX = 0, accelLocalZ = 0, isWalking = false) {
+    if (!this.hairBones.length || this.hairOptionId !== 'longo') return;
+    const safeDt = Math.min(dt, 0.05);
+    if (safeDt <= 1e-4) return;
+
+    const qTmp = new THREE.Quaternion();
+    const axisX = new THREE.Vector3(1, 0, 0);
+    const axisZ = new THREE.Vector3(0, 0, 1);
+
+    for (const { bone, isBack, isSideL, isTip, pitchSign, rollSign } of this.hairBones) {
+      const st = this.hairSprings.get(bone.name);
+      if (!st) continue;
+      const mult = isTip ? 1.45 : 1.0;
+
+      // Positive pitch pushes back-strands BACK (-Z) and side-strands gently FORWARD (+Z)
+      const walkBackBias = isWalking && isBack ? 0.045 * mult : 0.0;
+      const targetPitch = Math.max(
+        0.0,
+        Math.min(0.24 * mult, walkBackBias + accelLocalZ * 0.025 * mult),
+      );
+      const rawRoll = (yawVel * 0.042 + accelLocalX * 0.022) * mult;
+      const targetRoll = isBack
+        ? Math.max(-0.18, Math.min(0.18, rawRoll))
+        : isSideL
+          ? Math.max(0.0, Math.min(0.16, rawRoll + 0.02))
+          : Math.max(-0.16, Math.min(0.0, rawRoll - 0.02));
+
+      const stiff = isTip ? 52 : 76;
+      const damp = isTip ? 8.5 : 11.0;
+      st.vp += ((targetPitch - st.pitch) * stiff - st.vp * damp) * safeDt;
+      st.vr += ((targetRoll - st.roll) * stiff - st.vr * damp) * safeDt;
+      st.pitch += st.vp * safeDt;
+      st.roll += st.vr * safeDt;
+
+      // Strict anti-collision clamps!
+      if (isBack) {
+        st.pitch = Math.max(0.0, Math.min(0.28, st.pitch));
+        st.roll = Math.max(-0.22, Math.min(0.22, st.roll));
+      } else {
+        st.pitch = Math.max(0.0, Math.min(0.16, st.pitch));
+        st.roll = isSideL ? Math.max(0.0, Math.min(0.18, st.roll)) : Math.max(-0.18, Math.min(0.0, st.roll));
+      }
+
+      if (Math.abs(st.pitch) > 1e-4 || Math.abs(st.roll) > 1e-4) {
+        qTmp.setFromAxisAngle(axisX, pitchSign * (isBack ? st.pitch : st.pitch * 0.55));
+        bone.quaternion.multiply(qTmp);
+        qTmp.setFromAxisAngle(axisZ, rollSign * st.roll);
+        bone.quaternion.multiply(qTmp);
+      }
     }
   }
 
@@ -393,6 +522,11 @@ export class AvatarManager {
       currentBeltMorph: Number(this.currentBeltMorph.toFixed(3)),
       targetBeltMorph: this.targetBeltMorph,
       bodyMorphs: morphs,
+      bodySliders: { ...this.bodySliderValues },
+      hairBoneCount: this.hairBones.length,
+      hairSampleQuat: this.hairBones[0]
+        ? this.hairBones[0].bone.quaternion.toArray().map((n) => Number(n.toFixed(5)))
+        : [],
       garmentMorphs,
       sampleBoneQuat: sampleBone ? sampleBone.quaternion.toArray().map((n) => Number(n.toFixed(5))) : [],
     };

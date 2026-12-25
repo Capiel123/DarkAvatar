@@ -95,6 +95,7 @@ export class StageManager {
     key.shadow.bias = -0.0004;
     key.shadow.normalBias = 0.018;
     this.scene.add(key);
+    this.scene.add(key.target);
     this.keyLight = key;
   }
 
@@ -165,6 +166,41 @@ export class StageManager {
     floor.position.y = 0;
     floor.receiveShadow = true;
     this.stageGroup.add(floor);
+    this.walkFloor = floor;
+
+    // Subtle dark-gothic pulsing walk target reticle
+    this.walkMarker = new THREE.Group();
+    this.walkMarker.visible = false;
+    this.walkMarker.position.y = 0.004;
+    this._markerOuterMat = new THREE.MeshBasicMaterial({
+      color: 0xc8daf4,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+    });
+    const mOuter = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.152, 48), this._markerOuterMat);
+    mOuter.rotation.x = -Math.PI / 2;
+    this._markerInnerMat = new THREE.MeshBasicMaterial({
+      color: 0xe6effc,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+    const mInner = new THREE.Mesh(new THREE.RingGeometry(0.032, 0.044, 32), this._markerInnerMat);
+    mInner.rotation.x = -Math.PI / 2;
+    const chPts = [
+      new THREE.Vector3(-0.20, 0, 0), new THREE.Vector3(-0.08, 0, 0),
+      new THREE.Vector3(0.08, 0, 0), new THREE.Vector3(0.20, 0, 0),
+      new THREE.Vector3(0, 0, -0.20), new THREE.Vector3(0, 0, -0.08),
+      new THREE.Vector3(0, 0, 0.08), new THREE.Vector3(0, 0, 0.20),
+    ];
+    const mCross = new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints(chPts),
+      new THREE.LineBasicMaterial({ color: 0xbacde8, transparent: true, opacity: 0.36 }),
+    );
+    this.walkMarker.add(mOuter, mInner, mCross);
+    this.stageGroup.add(this.walkMarker);
+    this._markerOuterMesh = mOuter;
 
     this.ringMaterials = [];
     const ringSpecs = [
@@ -252,9 +288,33 @@ export class StageManager {
     this.renderer.setSize(width, height, false);
   }
 
+  showWalkMarker(x, z) {
+    if (!this.walkMarker) return;
+    this.walkMarker.position.set(x, 0.004, z);
+    this.walkMarker.visible = true;
+  }
+
+  hideWalkMarker() {
+    if (this.walkMarker) this.walkMarker.visible = false;
+  }
+
+  followTarget(pos) {
+    if (!this.keyLight) return;
+    this.keyLight.target.position.set(pos.x, 0.9, pos.z);
+    this.keyLight.position.set(pos.x - 1.65, 2.45, pos.z + 2.15);
+    this.keyLight.target.updateMatrixWorld();
+  }
+
   update(elapsed) {
     if (this.ringMaterials[0]) {
       this.ringMaterials[0].opacity = 0.23 + 0.06 * Math.sin(elapsed * 0.9);
+    }
+    if (this.walkMarker?.visible) {
+      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5.2);
+      const sc = 0.88 + 0.28 * pulse;
+      this._markerOuterMesh.scale.set(sc, sc, 1);
+      this._markerOuterMat.opacity = 0.56 - 0.30 * pulse;
+      this._markerInnerMat.opacity = 0.62 + 0.26 * Math.sin(elapsed * 5.2);
     }
   }
 

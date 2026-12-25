@@ -61,13 +61,58 @@ async function boot() {
 
   let ui;
   let animMgr = null;
+  let walkTarget = null;
+  let walkInPlace = false;
+  let walkSpeed = 1.08;
+  const R_WALK = 2.45;
+  let prevYaw = 0;
+  let prevVel = new THREE.Vector3();
 
   const avatar = new AvatarManager(stage.scene, gltfLoader, config, ({ beltMorph }) => {
     ui?.updateBeltStatus(beltMorph);
   });
 
+  const setAnimState = (mode, statusText) => {
+    if (!animMgr) return;
+    if (mode === 'walk') {
+      animMgr.play('walk', 0.24);
+      ui?.setAnimStatus(statusText || 'Caminhando');
+    } else {
+      animMgr.play('idle', 0.28);
+      ui?.setAnimStatus(statusText || 'Mixamo Idle ativo');
+    }
+    const dist = Math.hypot(avatar.root.position.x, avatar.root.position.z);
+    ui?.setWalkUIState(mode === 'walk', dist > 0.35);
+  };
+
+  const recenterAvatar = () => {
+    walkTarget = null;
+    walkInPlace = false;
+    stage.hideWalkMarker();
+    const dx = -avatar.root.position.x;
+    const dz = -avatar.root.position.z;
+    avatar.root.position.set(0, 0, 0);
+    avatar.root.rotation.y = 0;
+    camCtrl.followDelta(dx, dz);
+    stage.followTarget(avatar.root.position);
+    camCtrl.goToPreset(camCtrl.activePreset, false, avatar.root.position);
+    setAnimState('idle');
+  };
+
+  const walkTo = (x, z) => {
+    const r = Math.hypot(x, z);
+    const scale = r > R_WALK ? R_WALK / r : 1;
+    const tx = x * scale;
+    const tz = z * scale;
+    walkInPlace = false;
+    walkTarget = new THREE.Vector3(tx, 0, tz);
+    stage.showWalkMarker(tx, tz);
+    ui?.fadeWalkHint();
+    setAnimState('walk', 'Caminhando...');
+  };
+
   ui = new UIController(config, {
-    onSelectCamera: (id) => camCtrl.goToPreset(id),
+    onSelectCamera: (id) => camCtrl.goToPreset(id, false, avatar.root.position),
     onToggleItem: async (id) => {
       await avatar.toggleItem(id);
       ui.syncEquipped(avatar.equippedIds);
@@ -81,27 +126,44 @@ async function boot() {
     onChangeMorph: (key, val) => {
       avatar.setBodyMorph(key, val);
     },
+    onChangeSlider: (id, val) => {
+      avatar.setBodySlider(id, val);
+    },
     onResetMorphs: () => {
       avatar.resetBodyMorphs();
     },
+    onToggleWalk: () => {
+      walkTarget = null;
+      stage.hideWalkMarker();
+      walkInPlace = !walkInPlace;
+      setAnimState(walkInPlace ? 'walk' : 'idle', walkInPlace ? 'Caminhada ativa' : 'Mixamo Idle ativo');
+    },
+    onRecenter: recenterAvatar,
   });
 
   ui.setProgress(22, 'Carregando corpo base e esqueleto...');
   const baseInfo = await avatar.loadBase();
-  ui.renderBodyMorphSliders(baseInfo.bodyMorphs);
+  ui.renderBodyMorphSliders(baseInfo.bodySliders.length ? baseInfo.bodySliders : baseInfo.bodyMorphs);
 
   animMgr = new AnimationManager(baseInfo.root, baseInfo.skeleton);
-  const defaultAnim = config.animations.clips.find((c) => c.id === config.animations.default) || config.animations.clips[0];
-  if (defaultAnim) {
-    ui.setProgress(42, 'Carregando animação Mixamo Idle...');
-    const idleGltf = await gltfLoader.loadAsync(defaultAnim.path);
-    const ok = animMgr.registerGLTFClip(defaultAnim.id, idleGltf, defaultAnim.loop !== false);
+  const idleCfg = config.animations.clips.find((c) => c.id === 'idle') || config.animations.clips[0];
+  const walkCfg = config.animations.clips.find((c) => c.id === 'walk');
+  if (idleCfg) {
+    ui.setProgress(38, 'Carregando animação Mixamo Idle...');
+    const idleGltf = await gltfLoader.loadAsync(idleCfg.path);
+    const ok = animMgr.registerGLTFClip(idleCfg.id, idleGltf, idleCfg.loop !== false);
     if (ok) {
-      animMgr.play(defaultAnim.id, 0);
-      ui.setAnimStatus(`${defaultAnim.label} ativo`);
+      animMgr.play(idleCfg.id, 0);
+      ui.setAnimStatus(`${idleCfg.label} ativo`);
     } else {
       ui.setAnimStatus('Idle indisponível');
     }
+  }
+  if (walkCfg) {
+    walkSpeed = Number(walkCfg.walkSpeed) || 1.08;
+    ui.setProgress(48, 'Carregando animação de caminhada...');
+    const walkGltf = await gltfLoader.loadAsync(walkCfg.path);
+    animMgr.registerGLTFClip(walkCfg.id, walkGltf, walkCfg.loop !== false);
   }
 
   const defaults = config.items.filter((i) => i.defaultEquipped);
@@ -124,6 +186,36 @@ async function boot() {
   window.addEventListener('resize', onResize);
   onResize();
 
+  // Click/tap-to-walk on the floor plane (ignores OrbitControls drags!)
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const hitPoint = new THREE.Vector3();
+  let pointerDownInfo = null;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    pointerDownInfo = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!pointerDownInfo || pointerDownInfo.id !== e.pointerId) return;
+    const dx = e.clientX - pointerDownInfo.x;
+    const dy = e.clientY - pointerDownInfo.y;
+    const dtMs = performance.now() - pointerDownInfo.t;
+    pointerDownInfo = null;
+    if (Math.hypot(dx, dy) >= 7 || dtMs >= 320) return;
+
+    const rect = canvas.getBoundingClientRect();
+    ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndc, camCtrl.camera);
+    if (raycaster.ray.intersectPlane(floorPlane, hitPoint)) {
+      const distToSelf = Math.hypot(hitPoint.x - avatar.root.position.x, hitPoint.z - avatar.root.position.z);
+      if (distToSelf > 0.14 && hitPoint.length() <= 4.2) {
+        walkTo(hitPoint.x, hitPoint.z);
+      }
+    }
+  });
+
   const debugHandle = {
     ready: true,
     thumbnailsDone: false,
@@ -132,6 +224,10 @@ async function boot() {
     getState: () => ({
       mode: ui.activeMode,
       activeCategory: ui.activeCategoryId,
+      position: avatar.root.position.toArray().map((n) => Number(n.toFixed(3))),
+      rotationY: Number(avatar.root.rotation.y.toFixed(3)),
+      walkTarget: walkTarget ? [Number(walkTarget.x.toFixed(3)), Number(walkTarget.z.toFixed(3))] : null,
+      walkInPlace,
       avatar: avatar.getDebugInfo(),
       animation: animMgr ? animMgr.getDebugInfo() : null,
       thumbnails: Array.from(ui.thumbUrls.keys()),
@@ -157,6 +253,15 @@ async function boot() {
         s.valEl.textContent = `${Math.round(v * 100)}%`;
       }
     },
+    setBodySlider: (id, v) => {
+      avatar.setBodySlider(id, v);
+      const s = ui.sliderInputs.get(id);
+      if (s) {
+        s.input.value = String(v);
+        ui._updateBipolarTrack(s.input, v);
+        s.valEl.textContent = ui._formatBipolarLabel(v, s.midLabel);
+      }
+    },
     setHair: async (id) => {
       ui.setActiveHair(id);
       await avatar.setHairOption(id);
@@ -166,9 +271,17 @@ async function boot() {
       ui.syncEquipped(avatar.equippedIds);
       return resToggle;
     },
+    walkTo,
+    setAnimMode: (mode) => {
+      walkTarget = null;
+      stage.hideWalkMarker();
+      walkInPlace = mode === 'walk';
+      setAnimState(mode === 'walk' ? 'walk' : 'idle');
+    },
+    recenter: recenterAvatar,
     setCamera: (id, instant = false) => {
       ui.setActiveCameraPill(id);
-      camCtrl.goToPreset(id, instant);
+      camCtrl.goToPreset(id, instant, avatar.root.position);
     },
   };
   window.__DARKAVATAR_APP__ = debugHandle;
@@ -176,12 +289,60 @@ async function boot() {
 
   const startTime = performance.now();
   let lastTime = startTime;
+  const curVel = new THREE.Vector3();
   const loop = (now) => {
     requestAnimationFrame(loop);
     const dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
     const elapsed = (now - startTime) / 1000;
+
+    curVel.set(0, 0, 0);
+    let isWalking = walkInPlace;
+
+    if (walkTarget) {
+      const dx = walkTarget.x - avatar.root.position.x;
+      const dz = walkTarget.z - avatar.root.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= 0.06) {
+        walkTarget = null;
+        stage.hideWalkMarker();
+        setAnimState('idle');
+      } else {
+        isWalking = true;
+        const step = Math.min(dist, walkSpeed * dt);
+        const mx = (dx / dist) * step;
+        const mz = (dz / dist) * step;
+        avatar.root.position.x += mx;
+        avatar.root.position.z += mz;
+        curVel.set(mx / Math.max(dt, 1e-4), 0, mz / Math.max(dt, 1e-4));
+
+        // Shortest-angle smooth yaw turn toward travel vector (+Z forward in glTF)
+        const desiredYaw = Math.atan2(dx, dz);
+        let diff = desiredYaw - avatar.root.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        avatar.root.rotation.y += diff * (1 - Math.exp(-8.5 * dt));
+
+        camCtrl.followDelta(mx, mz);
+        stage.followTarget(avatar.root.position);
+        const away = Math.hypot(avatar.root.position.x, avatar.root.position.z) > 0.35;
+        ui.setWalkUIState(true, away);
+      }
+    }
+
+    const yawVel = (avatar.root.rotation.y - prevYaw) / Math.max(dt, 1e-4);
+    prevYaw = avatar.root.rotation.y;
+
+    const axW = (curVel.x - prevVel.x) / Math.max(dt, 1e-4);
+    const azW = (curVel.z - prevVel.z) / Math.max(dt, 1e-4);
+    prevVel.copy(curVel);
+    const cy = Math.cos(avatar.root.rotation.y);
+    const sy = Math.sin(avatar.root.rotation.y);
+    const accelLocalX = axW * cy - azW * sy;
+    const accelLocalZ = (isWalking ? 1.8 : 0) + (axW * sy + azW * cy);
+
     animMgr?.update(dt);
+    avatar.updateHairDynamics(dt, yawVel, accelLocalX, accelLocalZ, isWalking);
     avatar.update(dt);
     camCtrl.update(dt);
     stage.update(elapsed);

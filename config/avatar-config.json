@@ -1,13 +1,20 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V1.3",
+  "version": "V1.4",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
     "bodyMeshName": "Avatar_Corpo_Base",
     "longHairNodes": ["Cabelo_Longo_2B", "Cabelo_Longo_Base_Raiz"],
     "beardNodes": ["Marca_Barba"],
-    "shadowExcludedNodes": ["Avatar_Cilios", "Marca_Barba"]
+    "shadowExcludedNodes": ["Avatar_Cilios", "Marca_Barba"],
+    "hairBones": [
+      "Hair_Back_C_01", "Hair_Back_C_02",
+      "Hair_Back_L_01", "Hair_Back_L_02",
+      "Hair_Back_R_01", "Hair_Back_R_02",
+      "Hair_Side_L_01", "Hair_Side_L_02",
+      "Hair_Side_R_01", "Hair_Side_R_02"
+    ]
   },
   "hairOptions": [
     {
@@ -26,7 +33,7 @@
       "type": "glb",
       "path": "./assets/models/cabelo_zero.glb",
       "default": false,
-      "thumbCamera": { "azimuth": 32, "elevation": 8, "distanceScale": 1.18, "targetYOffset": 0.0 }
+      "thumbCamera": { "azimuth": 24, "elevation": 5, "distanceScale": 1.15, "targetYOffset": -0.02 }
     }
   ],
   "animations": {
@@ -37,6 +44,13 @@
         "label": "Mixamo Idle",
         "path": "./assets/models/animations/idle_mixamo.glb",
         "loop": true
+      },
+      {
+        "id": "walk",
+        "label": "Caminhada",
+        "path": "./assets/models/animations/walk_mixamo.glb",
+        "loop": true,
+        "walkSpeed": 1.08
       }
     ]
   },
@@ -52,11 +66,53 @@
       "target": [0.0, 1.44, 0.0]
     }
   },
+  "bodySliders": [
+    {
+      "id": "muscle",
+      "label": "Massa Muscular",
+      "negKey": "Massa_Muscular_Menos",
+      "posKey": "Massa_Muscular_Mais",
+      "negLabel": "Magro",
+      "midLabel": "Normal",
+      "posLabel": "Forte"
+    },
+    {
+      "id": "shoulders",
+      "label": "Largura de Ombros",
+      "negKey": "Largura_Ombros_Menos",
+      "posKey": "Largura_Ombros_Mais",
+      "negLabel": "Estreito",
+      "midLabel": "Normal",
+      "posLabel": "Largo"
+    },
+    {
+      "id": "waist",
+      "label": "Cintura",
+      "negKey": "Cintura_Menos",
+      "posKey": "Cintura_Mais",
+      "negLabel": "Fina",
+      "midLabel": "Normal",
+      "posLabel": "Larga"
+    },
+    {
+      "id": "chest",
+      "label": "Peitoral",
+      "negKey": "Peitoral_Menos",
+      "posKey": "Peitoral_Mais",
+      "negLabel": "Menor",
+      "midLabel": "Normal",
+      "posLabel": "Maior"
+    }
+  ],
   "morphLabels": {
-    "Massa_Muscular": "Massa Muscular",
-    "Largura_Ombros": "Largura de Ombros",
-    "Cintura": "Cintura",
-    "Peitoral": "Peitoral",
+    "Massa_Muscular_Mais": "Massa Muscular (+)",
+    "Massa_Muscular_Menos": "Massa Muscular (-)",
+    "Largura_Ombros_Mais": "Largura de Ombros (+)",
+    "Largura_Ombros_Menos": "Largura de Ombros (-)",
+    "Cintura_Mais": "Cintura (+)",
+    "Cintura_Menos": "Cintura (-)",
+    "Peitoral_Mais": "Peitoral (+)",
+    "Peitoral_Menos": "Peitoral (-)",
     "Cinto_Ativo": "Cinto Ativo"
   },
   "hiddenBodyMorphs": ["Cinto_Ativo"],
@@ -103,6 +159,19 @@
       "controlsBeltMorph": false,
       "activatesBeltMorph": false,
       "thumbCamera": { "azimuth": 25, "elevation": 12, "distanceScale": 1.48 }
+    },
+    {
+      "id": "cueca_base",
+      "name": "Cueca Base",
+      "subtitle": "Preta · Algodão",
+      "category": "pernas",
+      "slot": "underwear",
+      "path": "./assets/models/cueca_base.glb",
+      "defaultEquipped": false,
+      "isBaseUnderwear": true,
+      "controlsBeltMorph": false,
+      "activatesBeltMorph": false,
+      "thumbCamera": { "azimuth": 24, "elevation": 12, "distanceScale": 1.48 }
     },
     {
       "id": "bota_dr_martens",

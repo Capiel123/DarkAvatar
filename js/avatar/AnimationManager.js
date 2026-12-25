@@ -69,12 +69,20 @@ export class AnimationManager {
     if (this.currentId === id && next.isRunning()) return true;
 
     const prev = this.currentId ? this.actions.get(this.currentId) : null;
-    next.reset().setEffectiveWeight(1).play();
+    next.enabled = true;
+    next.setEffectiveTimeScale(1);
+    next.setEffectiveWeight(1);
+    next.reset().play();
     if (prev && prev !== next) {
       prev.crossFadeTo(next, fadeSeconds, false);
     }
     this.currentId = id;
     return true;
+  }
+
+  setTimeScale(id, scale) {
+    const act = this.actions.get(id);
+    if (act) act.setEffectiveTimeScale(scale);
   }
 
   update(dt) {
