@@ -1087,12 +1087,18 @@ html, body {
 }
 
 .closet-subtabs-scroll {
-  display: flex !important;
-  flex-wrap: nowrap !important;
+  display: flex;
+  flex-wrap: nowrap;
   overflow-x: auto;
   gap: 6px;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+}
+@media (min-width: 769px) {
+  .closet-subtabs-scroll {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
 }
 .closet-subtabs-scroll::-webkit-scrollbar { display: none; }
 .closet-subtabs-scroll .tab-btn {
@@ -1303,4 +1309,10 @@ html, body {
 .outfit-act-btn.is-fav {
   color: #f6c94c;
   border-color: rgba(246, 201, 76, 0.45);
+}
+
+/* Always win over flex/grid layout utilities on both PC & mobile */
+[hidden],
+.is-panel-hidden {
+  display: none !important;
 }

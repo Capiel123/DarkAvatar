@@ -1,6 +1,6 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V1.8",
+  "version": "V1.9",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
@@ -28,21 +28,21 @@
       "left": {
         "bone": "mixamorig:LeftHand",
         "fingers": {
-          "thumb":  { "label": "Pol", "pos": [-0.0007, 0.1184,  0.0082], "rot": [0.10, 0.0, -0.35], "scale": 1.08 },
-          "index":  { "label": "Ind", "pos": [-0.0278, 0.1568,  0.0012], "rot": [0.05, 0.0,  0.00], "scale": 0.98 },
-          "middle": { "label": "Méd", "pos": [-0.0647, 0.1632, -0.0329], "rot": [0.05, 0.0,  0.00], "scale": 1.00 },
-          "ring":   { "label": "Ane", "pos": [-0.0823, 0.1594, -0.0605], "rot": [0.05, 0.0,  0.00], "scale": 0.92 },
-          "pinky":  { "label": "Min", "pos": [-0.0821, 0.1271, -0.0770], "rot": [0.05, 0.0,  0.00], "scale": 0.80 }
+          "thumb":  { "label": "Pol", "pos": [-0.0007, 0.1184,  0.0082], "rot": [ 0.349,  0.045, -0.254], "scale": 1.08 },
+          "index":  { "label": "Ind", "pos": [-0.0220, 0.1320,  0.0020], "rot": [-0.040,  0.008,  0.401], "scale": 0.98 },
+          "middle": { "label": "Méd", "pos": [-0.0625, 0.1272, -0.0308], "rot": [-0.040,  0.003,  0.150], "scale": 1.00 },
+          "ring":   { "label": "Ane", "pos": [-0.0765, 0.1210, -0.0575], "rot": [ 0.227, -0.009,  0.082], "scale": 0.92 },
+          "pinky":  { "label": "Min", "pos": [-0.0784, 0.1118, -0.0740], "rot": [-0.261,  0.036,  0.272], "scale": 0.80 }
         }
       },
       "right": {
         "bone": "mixamorig:RightHand",
         "fingers": {
-          "thumb":  { "label": "Pol", "pos": [ 0.0007, 0.1184,  0.0082], "rot": [0.10, 0.0,  0.35], "scale": 1.08 },
-          "index":  { "label": "Ind", "pos": [ 0.0278, 0.1568,  0.0012], "rot": [0.05, 0.0,  0.00], "scale": 0.98 },
-          "middle": { "label": "Méd", "pos": [ 0.0647, 0.1632, -0.0329], "rot": [0.05, 0.0,  0.00], "scale": 1.00 },
-          "ring":   { "label": "Ane", "pos": [ 0.0823, 0.1594, -0.0605], "rot": [0.05, 0.0,  0.00], "scale": 0.92 },
-          "pinky":  { "label": "Min", "pos": [ 0.0821, 0.1271, -0.0770], "rot": [0.05, 0.0,  0.00], "scale": 0.80 }
+          "thumb":  { "label": "Pol", "pos": [ 0.0007, 0.1184,  0.0082], "rot": [ 0.349, -0.045,  0.254], "scale": 1.08 },
+          "index":  { "label": "Ind", "pos": [ 0.0220, 0.1320,  0.0020], "rot": [-0.040, -0.008, -0.401], "scale": 0.98 },
+          "middle": { "label": "Méd", "pos": [ 0.0625, 0.1272, -0.0308], "rot": [-0.040, -0.003, -0.150], "scale": 1.00 },
+          "ring":   { "label": "Ane", "pos": [ 0.0765, 0.1210, -0.0575], "rot": [ 0.227,  0.009, -0.082], "scale": 0.92 },
+          "pinky":  { "label": "Min", "pos": [ 0.0784, 0.1118, -0.0740], "rot": [-0.261, -0.036, -0.272], "scale": 0.80 }
         }
       }
     }
@@ -428,6 +428,26 @@
       "controlsBeltMorph": false,
       "activatesBeltMorph": false,
       "thumbCamera": { "azimuth": 28, "elevation": 24, "distanceScale": 1.35 }
+    },
+    {
+      "id": "relogio_redmi_watch",
+      "name": "Redmi Watch",
+      "subtitle": "Quadrado · Couro Croc",
+      "category": "acessorios",
+      "subCategory": "pulsos",
+      "slot": null,
+      "attachMode": "wrist",
+      "defaultAttach": { "side": "left" },
+      "itemType": "Smartwatch",
+      "brand": "Xiaomi",
+      "fabric": "Couro Crocodilo",
+      "metal": "Alumínio Preto",
+      "owned": true,
+      "path": "./assets/models/relogio_redmi_watch.glb",
+      "defaultEquipped": false,
+      "controlsBeltMorph": false,
+      "activatesBeltMorph": false,
+      "thumbCamera": { "azimuth": 32, "elevation": 22, "distanceScale": 1.32 }
     },
     {
       "id": "anel_prego_ch",

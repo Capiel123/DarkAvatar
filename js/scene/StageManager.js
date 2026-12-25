@@ -80,6 +80,7 @@ export class StageManager {
     // Low moody ambient balance so shadows stay rich like Blender AgX
     const hemi = new THREE.HemisphereLight(0x88a0c8, 0x050508, 0.22);
     this.scene.add(hemi);
+    this.hemiLight = hemi;
 
     // SINGLE shadow-casting DirectionalLight (1024x1024), mirroring Blender Luz_Key
     const key = new THREE.DirectionalLight(0xfff0e4, 2.75);
@@ -167,6 +168,7 @@ export class StageManager {
     floor.receiveShadow = true;
     this.stageGroup.add(floor);
     this.walkFloor = floor;
+    this.floorMat = floorMat;
 
     // Dedicated lightweight ShadowMaterial catcher so cast shadow from keyLight reads crisply on mobile (zero extra light cost!)
     const shadowCatcher = new THREE.Mesh(
@@ -376,6 +378,43 @@ export class StageManager {
     const dist = (speed * dt) / tileMeters;
     this.treadmillTex.offset.x += Math.sin(yaw) * dist;
     this.treadmillTex.offset.y -= Math.cos(yaw) * dist;
+  }
+
+  setLightingMode(mode) {
+    const isFitting = mode === 'fitting';
+    if (isFitting) {
+      this.scene.background.setHex(0x2c3038);
+      this.scene.fog.color.setHex(0x2c3038);
+      this.scene.fog.density = 0.045;
+      this.scene.environmentIntensity = 1.18;
+      if (this.hemiLight) {
+        this.hemiLight.color.setHex(0xf2f4f8);
+        this.hemiLight.groundColor.setHex(0x4a505c);
+        this.hemiLight.intensity = 0.92;
+      }
+      if (this.keyLight) {
+        this.keyLight.color.setHex(0xffffff);
+        this.keyLight.intensity = 3.0;
+      }
+      if (this.floorMat) this.floorMat.color.setHex(0x3a404b);
+      this.renderer.toneMappingExposure = 1.14;
+    } else {
+      this.scene.background.setHex(0x060609);
+      this.scene.fog.color.setHex(0x060609);
+      this.scene.fog.density = 0.115;
+      this.scene.environmentIntensity = 0.85;
+      if (this.hemiLight) {
+        this.hemiLight.color.setHex(0x88a0c8);
+        this.hemiLight.groundColor.setHex(0x050508);
+        this.hemiLight.intensity = 0.22;
+      }
+      if (this.keyLight) {
+        this.keyLight.color.setHex(0xfff0e4);
+        this.keyLight.intensity = 2.75;
+      }
+      if (this.floorMat) this.floorMat.color.setHex(0x07080b);
+      this.renderer.toneMappingExposure = 1.04;
+    }
   }
 
   update(elapsed) {

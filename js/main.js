@@ -271,7 +271,14 @@ async function boot() {
       } catch {}
       window.location.reload();
     },
+    onToggleStageMode: (mode) => {
+      stage.setLightingMode(mode);
+    },
   });
+  try {
+    const savedStageMode = localStorage.getItem('darkavatar_stage_mode');
+    if (savedStageMode === 'fitting') stage.setLightingMode('fitting');
+  } catch {}
   logUpdate('App iniciado');
   ui.setUpdateLog(getUpdateLog(), appVersion);
 

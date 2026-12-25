@@ -23,6 +23,7 @@ export class UIController {
     onToggleBlackMirror,
     onTestKnock,
     onForceUpdate,
+    onToggleStageMode,
   }) {
     this.config = config;
     this.onSelectCamera = onSelectCamera;
@@ -41,6 +42,7 @@ export class UIController {
     this.onToggleBlackMirror = onToggleBlackMirror;
     this.onTestKnock = onTestKnock;
     this.onForceUpdate = onForceUpdate;
+    this.onToggleStageMode = onToggleStageMode;
 
     this.panelEl = document.getElementById('editor-panel');
     this.modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
@@ -59,6 +61,7 @@ export class UIController {
     this.bmTestBtnEl = document.getElementById('bm-test-btn');
     this.forceUpdateBtnEl = document.getElementById('force-update-btn');
     this.updateLogBoxEl = document.getElementById('update-log-box');
+    this.stageModeBtnEl = document.getElementById('stage-mode-btn');
     this.slidersEl = document.getElementById('morph-sliders');
     this.resetBodyBtnEl = document.getElementById('reset-body-btn');
     this.drawerHandleEl = document.getElementById('mobile-drawer-handle');
@@ -210,6 +213,20 @@ export class UIController {
     this.forceUpdateBtnEl?.addEventListener('click', () => {
       this.forceUpdateBtnEl.textContent = 'Atualizando...';
       this.onForceUpdate?.();
+    });
+
+    // Discreet Stage Mode toggle (Dark Black Mirror <-> Provador Neutro)
+    this.stageMode = 'dark';
+    try {
+      const savedMode = localStorage.getItem('darkavatar_stage_mode');
+      if (savedMode === 'fitting' || savedMode === 'dark') this.stageMode = savedMode;
+    } catch {}
+    this.setStageModeLabel(this.stageMode);
+    this.stageModeBtnEl?.addEventListener('click', () => {
+      this.stageMode = this.stageMode === 'fitting' ? 'dark' : 'fitting';
+      this.setStageModeLabel(this.stageMode);
+      try { localStorage.setItem('darkavatar_stage_mode', this.stageMode); } catch {}
+      this.onToggleStageMode?.(this.stageMode);
     });
 
     // Beard toggle
@@ -852,6 +869,11 @@ export class UIController {
     this.bmIdleToggleEl.setAttribute('aria-pressed', String(isOn));
     const txt = this.bmIdleToggleEl.querySelector('.switch-text');
     if (txt) txt.textContent = isOn ? 'Ativa' : 'Pausada';
+  }
+
+  setStageModeLabel(mode) {
+    if (!this.stageModeBtnEl) return;
+    this.stageModeBtnEl.textContent = mode === 'fitting' ? 'Dark' : 'Provador';
   }
 
   setUpdateLog(entries, currentVersion) {
