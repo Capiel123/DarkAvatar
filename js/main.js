@@ -9,12 +9,71 @@ import { AnimationManager } from './avatar/AnimationManager.js';
 import { ThumbnailRenderer } from './closet/ThumbnailRenderer.js';
 import { UIController } from './ui/UIController.js';
 
-function registerPWA() {
+const UPDATE_LOG_KEY = 'darkavatar_update_log';
+
+function appendUpdateLog(version, eventText) {
+  try {
+    const raw = localStorage.getItem(UPDATE_LOG_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    list.unshift({ time: `${hh}:${mm}:${ss}`, version: version || '?', event: eventText });
+    const trimmed = list.slice(0, 8);
+    localStorage.setItem(UPDATE_LOG_KEY, JSON.stringify(trimmed));
+    return trimmed;
+  } catch {
+    return [];
+  }
+}
+
+function getUpdateLog() {
+  try {
+    const raw = localStorage.getItem(UPDATE_LOG_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function withVersion(path, verTag) {
+  if (!path || !verTag) return path;
+  const sep = path.includes('?') ? '&' : '?';
+  return `${path}${sep}v=${verTag}`;
+}
+
+function registerPWA(onLogEvent = () => {}) {
   if ('serviceWorker' in navigator) {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloading = false;
+
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event.data?.type === 'SW_UPDATED') {
+        onLogEvent(`SW atualizado (${event.data.cache})`);
+      }
+    });
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloading) return;
+      reloading = true;
+      onLogEvent('Nova versão detectada — recarregando');
+      window.location.reload();
+    });
+
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((err) => {
-        console.warn('[DarkAvatar] Service worker registration skipped:', err);
-      });
+      navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' })
+        .then((reg) => {
+          reg.update().catch(() => {});
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+              reg.update().catch(() => {});
+            }
+          });
+        })
+        .catch((err) => {
+          console.warn('[DarkAvatar] Service worker registration skipped:', err);
+        });
     });
   }
 
@@ -42,14 +101,35 @@ function registerPWA() {
 }
 
 async function boot() {
-  registerPWA();
+  let appVersion = 'V1.8';
+  let ui;
+  const logUpdate = (eventText) => {
+    const list = appendUpdateLog(appVersion, eventText);
+    ui?.setUpdateLog(list, appVersion);
+  };
+
+  registerPWA(logUpdate);
 
   const canvas = document.getElementById('scene-canvas');
   const stage = new StageManager(canvas);
 
-  const res = await fetch('./config/avatar-config.json');
+  const res = await fetch('./config/avatar-config.json', { cache: 'no-store' });
   if (!res.ok) throw new Error('Falha ao carregar avatar-config.json');
   const config = await res.json();
+  appVersion = config.version || appVersion;
+  const verTag = encodeURIComponent(appVersion);
+
+  // Bust HTTP cache on all GLB & animation URLs automatically per app version
+  if (config.base?.path) config.base.path = withVersion(config.base.path, verTag);
+  for (const it of config.items || []) {
+    if (it.path) it.path = withVersion(it.path, verTag);
+  }
+  for (const h of config.hairOptions || []) {
+    if (h.path) h.path = withVersion(h.path, verTag);
+  }
+  for (const c of config.animations?.clips || []) {
+    if (c.path) c.path = withVersion(c.path, verTag);
+  }
 
   const camCtrl = new CameraController(canvas, config.cameraPresets);
 
@@ -59,7 +139,6 @@ async function boot() {
   const gltfLoader = new GLTFLoader();
   gltfLoader.setDRACOLoader(dracoLoader);
 
-  let ui;
   let animMgr = null;
   let walkTarget = null;
   let walkInPlace = false;
@@ -178,7 +257,23 @@ async function boot() {
       animMgr.play('knock', 0.25);
       ui?.setAnimStatus('Batendo na tela...');
     },
+    onForceUpdate: async () => {
+      logUpdate('Limpeza manual de cache');
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        const sw = navigator.serviceWorker?.controller;
+        sw?.postMessage({ type: 'FORCE_CLEAR_CACHE' });
+        const reg = await navigator.serviceWorker?.getRegistration();
+        await reg?.update();
+      } catch {}
+      window.location.reload();
+    },
   });
+  logUpdate('App iniciado');
+  ui.setUpdateLog(getUpdateLog(), appVersion);
 
   ui.setProgress(22, 'Carregando corpo base e esqueleto...');
   const baseInfo = await avatar.loadBase();

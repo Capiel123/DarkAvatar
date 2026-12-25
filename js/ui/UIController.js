@@ -22,6 +22,7 @@ export class UIController {
     onRecenter,
     onToggleBlackMirror,
     onTestKnock,
+    onForceUpdate,
   }) {
     this.config = config;
     this.onSelectCamera = onSelectCamera;
@@ -39,6 +40,7 @@ export class UIController {
     this.onRecenter = onRecenter;
     this.onToggleBlackMirror = onToggleBlackMirror;
     this.onTestKnock = onTestKnock;
+    this.onForceUpdate = onForceUpdate;
 
     this.panelEl = document.getElementById('editor-panel');
     this.modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
@@ -55,6 +57,8 @@ export class UIController {
     this.beardBtnEl = document.getElementById('beard-toggle');
     this.bmIdleToggleEl = document.getElementById('bm-idle-toggle');
     this.bmTestBtnEl = document.getElementById('bm-test-btn');
+    this.forceUpdateBtnEl = document.getElementById('force-update-btn');
+    this.updateLogBoxEl = document.getElementById('update-log-box');
     this.slidersEl = document.getElementById('morph-sliders');
     this.resetBodyBtnEl = document.getElementById('reset-body-btn');
     this.drawerHandleEl = document.getElementById('mobile-drawer-handle');
@@ -202,6 +206,10 @@ export class UIController {
     });
     this.bmTestBtnEl?.addEventListener('click', () => {
       this.onTestKnock?.();
+    });
+    this.forceUpdateBtnEl?.addEventListener('click', () => {
+      this.forceUpdateBtnEl.textContent = 'Atualizando...';
+      this.onForceUpdate?.();
     });
 
     // Beard toggle
@@ -844,6 +852,17 @@ export class UIController {
     this.bmIdleToggleEl.setAttribute('aria-pressed', String(isOn));
     const txt = this.bmIdleToggleEl.querySelector('.switch-text');
     if (txt) txt.textContent = isOn ? 'Ativa' : 'Pausada';
+  }
+
+  setUpdateLog(entries, currentVersion) {
+    if (!this.updateLogBoxEl) return;
+    const header = `Versão atual: ${currentVersion || '?'}`;
+    if (!entries || !entries.length) {
+      this.updateLogBoxEl.textContent = header;
+      return;
+    }
+    const lines = entries.map((e) => `[${e.time}] ${e.version} · ${e.event}`);
+    this.updateLogBoxEl.textContent = `${header}\n${lines.join('\n')}`;
   }
 
   updateBeltStatus(beltMorph) {
