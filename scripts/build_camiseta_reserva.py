@@ -201,12 +201,7 @@ def generate_shirt_textures(logo_uv_center=(0.35, 0.58)):
     add_stitch_line_v(0.782, 0.52, 0.98, double=True)
     add_stitch_line_v(0.088, 0.01, 0.99, double=False)
 
-    # Subtle shadow along collar edge of torso top
-    y_top_torso = int((1.0 - 0.72) * S)
-    for k in range(16):
-        yk = y_top_torso + k
-        if 0 <= yk < S:
-            base[yk, :, :] *= (0.91 + 0.09 * (k / 16.0))
+    # (Removed flat horizontal shadow band under collar edge for clean jersey gradient)
 
     color_img = Image.fromarray(base.astype(np.uint8), mode='RGB')
     draw = ImageDraw.Draw(color_img)
@@ -677,20 +672,28 @@ def build():
         collar_top_in.append(p_rim)
         collar_lip_in.append(p_in)
 
-    # Smooth the seam transition right below the collar (r19 <-> neck_base_ring <-> collar_top_out)
-    # on front chest so vertex normals curve gently without a horizontal crease!
+    # Relax front collar & upper-chest rings together (r18, r19, neck_base, collar_top)
+    # so front normals wrap gently over clavicles with zero horizontal crease!
+    for _ in range(3):
+        for r_ring in [all_torso_rings[-3], all_torso_rings[-2], all_torso_rings[-1]]:
+            r_sm = smooth_vec_ring(r_ring, passes=1)
+            for c in range(N_COLS):
+                fw = 0.5 * (1.0 + math.cos((c / N_COLS) * 2.0 * math.pi))
+                if fw > 0.25:
+                    p_mix = r_ring[c].lerp(r_sm[c], 0.55)
+                    loc, norm, _, _ = bvh_torso.find_nearest(p_mix)
+                    if loc is not None and (p_mix - loc).dot(norm) < 0.0062:
+                        p_mix = loc + norm * 0.0072
+                    r_ring[c] = p_mix
+    # Blend r19 vertically between r18 and neck_base_ring on front chest
     for c in range(N_COLS):
         fw = 0.5 * (1.0 + math.cos((c / N_COLS) * 2.0 * math.pi))
-        if fw > 0.35:
-            p_prev = all_torso_rings[-2][c]
-            p_curr = all_torso_rings[-1][c]
-            p_next = collar_top_out[c]
-            p_sm = p_prev * 0.28 + p_curr * 0.44 + p_next * 0.28
-            loc, norm, _, _ = bvh_torso.find_nearest(p_sm)
-            if loc is not None and (p_sm - loc).dot(norm) < 0.0056:
-                p_sm = loc + norm * 0.0066
-            all_torso_rings[-1][c] = p_sm
-    all_torso_rings[-1] = smooth_vec_ring(all_torso_rings[-1], passes=2)
+        if fw > 0.20:
+            p_mid = all_torso_rings[-3][c].lerp(all_torso_rings[-1][c], 0.52)
+            loc, norm, _, _ = bvh_torso.find_nearest(p_mid)
+            if loc is not None and (p_mid - loc).dot(norm) < 0.0062:
+                p_mid = loc + norm * 0.0072
+            all_torso_rings[-2][c] = all_torso_rings[-2][c].lerp(p_mid, 0.72)
 
     # Bottom hem folded inner lip (3.5 mm thick, 18 mm tall inside — ZERO Solidify!)
     hem_outer_ring = all_torso_rings[0]
@@ -877,6 +880,19 @@ def build():
 
     build_sleeve(1, L_HOLE_COLS)
     build_sleeve(-1, R_HOLE_COLS)
+
+    # Gentle Laplacian smooth on front neckline seam vertices (eliminates subtle horizontal crease in close-up)
+    neck_front_verts = [
+        v for v in bm.verts
+        if v.co.y < -0.05 and abs(v.co.x) < 0.095 and 1.385 < v.co.z < 1.445
+        and vert_meta.get(v, ('',))[0] in ('torso', 'collar')
+    ]
+    if neck_front_verts:
+        bmesh.ops.smooth_vert(bm, verts=neck_front_verts, factor=0.45, use_axis_x=False, use_axis_y=True, use_axis_z=True)
+        for v in neck_front_verts:
+            loc, norm, _, _ = bvh_torso.find_nearest(v.co)
+            if loc is not None and (v.co - loc).dot(norm) < 0.0058:
+                v.co = loc + norm * 0.0068
 
     # Recalculate face normals consistently outward
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -1078,7 +1094,7 @@ def build():
         return res
 
     all_bones_bvh, all_vs, all_tv = create_filtered_donor_bvh(None, lambda vs, p: True)
-    torso_bones = {'mixamorig:Hips', 'mixamorig:Spine', 'mixamorig:Spine1', 'mixamorig:Spine2', 'mixamorig:Neck', 'mixamorig:LeftShoulder', 'mixamorig:RightShoulder'}
+    torso_bones = {'mixamorig:Hips', 'mixamorig:LeftUpLeg', 'mixamorig:RightUpLeg', 'mixamorig:Spine', 'mixamorig:Spine1', 'mixamorig:Spine2', 'mixamorig:Neck', 'mixamorig:LeftShoulder', 'mixamorig:RightShoulder'}
     torso_bvh, torso_vs, torso_tv = create_filtered_donor_bvh(torso_bones, is_torso_face)
 
     # Create vertex groups matching rig bones
@@ -1091,7 +1107,9 @@ def build():
         p = v.co
         # Exact full-body transfer near shoulders/armpits/sleeves keeps mesh welded to skin in Walk!
         # Lower torso (z < 1.24) uses torso-filtered BVH so arm swings NEVER tug the shirt waist!
-        if p.z < 1.235:
+        if p.z < 1.075:
+            w = transfer_weights_bary(p, all_bones_bvh, all_vs, all_tv, torso_bones)
+        elif p.z < 1.235:
             w = transfer_weights_bary(p, torso_bvh, torso_vs, torso_tv, torso_bones)
         elif p.z < 1.285 and abs(p.x) < 0.165:
             wt = transfer_weights_bary(p, torso_bvh, torso_vs, torso_tv, torso_bones)
@@ -1111,16 +1129,17 @@ def build():
         adj[a].add(b)
         adj[b].add(a)
 
-    for _ in range(2):
+    for sm_pass in range(2):
         nxt = []
         for i in range(len(mesh.vertices)):
-            if not adj[i]:
+            if not adj[i] or mesh.vertices[i].co.z < 1.04 or (sm_pass == 1 and mesh.vertices[i].co.z < 1.07):
                 nxt.append(raw_sw[i])
                 continue
+            self_w = 0.72 if mesh.vertices[i].co.z < 1.06 else 0.50
             acc = {}
             for k, wt in raw_sw[i].items():
-                acc[k] = acc.get(k, 0.0) + wt * 0.50
-            inv = 0.50 / len(adj[i])
+                acc[k] = acc.get(k, 0.0) + wt * self_w
+            inv = (1.0 - self_w) / len(adj[i])
             for nb in adj[i]:
                 for k, wt in raw_sw[nb].items():
                     acc[k] = acc.get(k, 0.0) + wt * inv
@@ -1147,42 +1166,49 @@ def build():
     basis = shirt.shape_key_add(name='Basis', from_mix=False)
     basis_coords = [v.co.copy() for v in mesh.vertices]
 
-    # 1) Cinto_Ativo (tucks hem smoothly INSIDE pants waistband for belts!)
+    # 1) Cinto_Ativo (tucks hem cleanly into z=[0.968, 0.986] matching Regata with safe +3.4mm/+4.6mm clearances!)
     sk_cinto = shirt.shape_key_add(name='Cinto_Ativo', from_mix=False)
     for i, p0 in enumerate(basis_coords):
         p = p0.copy()
-        if p0.z < 1.062:
-            cy = torso_y_center(max(0.875, p0.z))
-            if p0.z <= 1.004:
-                p.z = 0.992 - (1.004 - p0.z) * 0.22
-                loc, norm, _, _ = bvh_torso.find_nearest(Vector((p0.x, p0.y, p.z)))
+        if p0.z < 1.080:
+            if p0.z <= 0.990:
+                # Compact hem softly inside upper waistband (0.968..0.986) — never slides into upper thigh swing!
+                frac = max(0.0, min(1.0, (p0.z - 0.870) / 0.120))
+                tz = 0.952 + frac * 0.038
+                loc, norm, _, _ = bvh_torso.find_nearest(Vector((p0.x, p0.y, tz)))
                 if loc is not None:
-                    p = loc + norm * 0.0016
+                    p = loc + norm * 0.0042
+                    p.z = tz
             else:
-                # Smooth gentle blouson taper right above the belt (z in [1.004, 1.062])
-                u = (p0.z - 1.004) / 0.058
+                # Above waistband (0.990..1.080): keep >= 4.8mm skin clearance so zero belly/back holes in Walk!
+                u = (p0.z - 0.990) / 0.090
                 ease = u * u * (3.0 - 2.0 * u)
                 loc, norm, _, _ = bvh_torso.find_nearest(p0)
                 if loc is not None:
-                    p_tuck = loc + norm * 0.0022
+                    p_tuck = loc + norm * 0.0046
                     p = p_tuck.lerp(p0, ease)
+                    if (p - loc).dot(norm) < 0.0046:
+                        p = loc + norm * 0.0048
         sk_cinto.data[i].co = p
 
-    # Verify Cinto_Ativo=1.0 doesn't poke outside tucked pants/belts on any hip corner!
+    # Clamp Cinto_Ativo=1.0 strictly between body skin (+3.0mm min) and pants/belt outer wall (-0.8mm max)
     for i, p0 in enumerate(basis_coords):
         p = sk_cinto.data[i].co.copy()
-        if p.z < 1.008:
+        if p.z < 0.994:
             cy = torso_y_center(p.z)
             rdir = Vector((p.x, p.y - cy, 0.0))
             if rdir.length > 1e-5:
                 rdir.normalize()
                 loc_b, _, _, _ = bvh_torso.ray_cast(Vector((rdir.x * 0.4, cy + rdir.y * 0.4, p.z)), -rdir, 0.45)
+                loc_p, _, _, _ = bvh_tuck_all.ray_cast(Vector((rdir.x * 0.4, cy + rdir.y * 0.4, p.z)), -rdir, 0.45)
                 if loc_b is not None:
                     rb = math.hypot(loc_b.x, loc_b.y - cy)
                     rp = math.hypot(p.x, p.y - cy)
-                    if rp > rb + 0.0018:
-                        p.x = rdir.x * (rb + 0.0018)
-                        p.y = cy + rdir.y * (rb + 0.0018)
+                    r_max = math.hypot(loc_p.x, loc_p.y - cy) - 0.0016 if loc_p is not None else rb + 0.0042
+                    r_target = max(rb + 0.0035, min(rp, r_max))
+                    if abs(r_target - rp) > 1e-4:
+                        p.x = rdir.x * r_target
+                        p.y = cy + rdir.y * r_target
                         sk_cinto.data[i].co = p
 
     # 2) Transfer 8 bidirectional body morphs via KDTree IDW (k=8) + anti-clipping clamp
@@ -1343,6 +1369,23 @@ def build():
                 if r_shirt > r_p - 0.0005:
                     poke_count += 1
     print(f'[TUCK AUDIT] Cinto_Ativo=1.0 hem_poke_outside_pants={poke_count}')
+    # Dynamic walk audit WITH Cinto_Ativo=1.0 (verifies ZERO holes through skin while walking with belt!)
+    for idx_p, ph in enumerate(test_phases):
+        apply_synthetic_walk_pose(ph)
+        dg = bpy.context.evaluated_depsgraph_get()
+        bv, bp = eval_obj_world_mesh(body, dg)
+        sv, _ = eval_obj_world_mesh(shirt, dg)
+        bvh_bw = build_bvh_from_faces(bv, bp)
+        clips_tuck = 0
+        min_cl = 1e9
+        for p in sv:
+            loc, norm, _, _ = bvh_bw.find_nearest(p)
+            if loc is not None:
+                d = (p - loc).dot(norm)
+                if d < min_cl: min_cl = d
+                if d < -0.0005 and p.z >= 0.965:
+                    clips_tuck += 1
+        print(f'[TUCK+WALK AUDIT] phase={idx_p} min_cl={min_cl*1000:.2f} mm clips(z>=0.965)={clips_tuck}')
     shirt.data.shape_keys.key_blocks['Cinto_Ativo'].value = 0.0
     pants_carp.data.shape_keys.key_blocks['Cinto_Ativo'].value = 0.0
 
@@ -1470,6 +1513,15 @@ def build():
     # Render walk frame with ALL garments locked to master rig!
     apply_synthetic_walk_pose(math.pi * 0.5)
     render_shot('camiseta_walk.png', (0.95, -1.45, 1.22), (0.0, 0.0, 1.18), lens=52)
+    # Shot 7: Walking WITH Calca Carpenter + Cinto Piramide (Cinto_Ativo = 1.0)
+    set_vis([shorts, hair_long, hair_root], False)
+    set_vis([pants_carp, belt_pir], True)
+    shirt.data.shape_keys.key_blocks['Cinto_Ativo'].value = 1.0
+    pants_carp.data.shape_keys.key_blocks['Cinto_Ativo'].value = 1.0
+    apply_synthetic_walk_pose(math.pi * 0.5)
+    render_shot('camiseta_cinto_walk.png', (0.58, -1.30, 1.08), (0.0, 0.0, 0.99), lens=54)
+    shirt.data.shape_keys.key_blocks['Cinto_Ativo'].value = 0.0
+    pants_carp.data.shape_keys.key_blocks['Cinto_Ativo'].value = 0.0
     reset_rig_rest()
 
 

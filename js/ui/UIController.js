@@ -29,6 +29,7 @@ export class UIController {
     onToggleSleep,
     onTalk,
     onSimulateNight,
+    onToggleDialogsMuted,
   }) {
     this.config = config;
     this.onSelectCamera = onSelectCamera;
@@ -53,6 +54,7 @@ export class UIController {
     this.onToggleSleep = onToggleSleep;
     this.onTalk = onTalk;
     this.onSimulateNight = onSimulateNight;
+    this.onToggleDialogsMuted = onToggleDialogsMuted;
 
     this.panelEl = document.getElementById('editor-panel');
     this.modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
@@ -68,6 +70,7 @@ export class UIController {
     this.hairGridEl = document.getElementById('hair-grid');
     this.beardBtnEl = document.getElementById('beard-toggle');
     this.bmIdleToggleEl = document.getElementById('bm-idle-toggle');
+    this.dialogsToggleEl = document.getElementById('dialogs-toggle');
     this.bmTestBtnEl = document.getElementById('bm-test-btn');
     this.forceUpdateBtnEl = document.getElementById('force-update-btn');
     this.updateLogBoxEl = document.getElementById('update-log-box');
@@ -90,6 +93,7 @@ export class UIController {
     this.dialogMoodEl = document.getElementById('dialog-mood-tag');
     this.dialogTextEl = document.getElementById('dialog-text');
     this.dialogCloseBtnEl = document.getElementById('dialog-close-btn');
+    this.glassRippleEl = document.getElementById('glass-ripple');
     this._dialogFadeTimer = null;
     this._dialogHideTimer = null;
     this.slidersEl = document.getElementById('morph-sliders');
@@ -188,6 +192,7 @@ export class UIController {
     let dragMoved = false;
     const setCollapsed = (collapsed) => {
       this.panelEl.classList.toggle('is-collapsed', collapsed);
+      document.body.classList.toggle('is-drawer-collapsed', collapsed);
       this.drawerHandleEl.setAttribute('aria-expanded', String(!collapsed));
       const hint = this.drawerHandleEl.querySelector('.handle-hint');
       if (hint) hint.textContent = collapsed ? 'expandir' : 'recolher';
@@ -236,6 +241,19 @@ export class UIController {
       this.setBlackMirrorState(next);
       try { localStorage.setItem('darkavatar_blackmirror_idle', String(next)); } catch {}
       this.onToggleBlackMirror?.(next);
+    });
+    let dialogsMuted = false;
+    try {
+      const savedMuted = localStorage.getItem('darkavatar_dialogs_muted');
+      if (savedMuted !== null) dialogsMuted = savedMuted === 'true';
+    } catch {}
+    this.setDialogsMutedState(dialogsMuted);
+    this.dialogsToggleEl?.addEventListener('click', () => {
+      const nextMuted = this.dialogsToggleEl.classList.contains('is-on');
+      this.setDialogsMutedState(nextMuted);
+      try { localStorage.setItem('darkavatar_dialogs_muted', String(nextMuted)); } catch {}
+      if (nextMuted) this.hideDialog();
+      this.onToggleDialogsMuted?.(nextMuted);
     });
     this.bmTestBtnEl?.addEventListener('click', () => {
       this.onTestKnock?.();
@@ -348,7 +366,11 @@ export class UIController {
     this.lifeNightBtnEl?.addEventListener('click', () => {
       this.onSimulateNight?.(8);
     });
-    this.dialogCloseBtnEl?.addEventListener('click', () => {
+    this.dialogCloseBtnEl?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.hideDialog();
+    });
+    this.dialogEl?.addEventListener('click', () => {
       this.hideDialog();
     });
   }
@@ -445,6 +467,7 @@ export class UIController {
   _expandMobileDrawer() {
     if (this.panelEl.classList.contains('is-collapsed')) {
       this.panelEl.classList.remove('is-collapsed');
+      document.body.classList.remove('is-drawer-collapsed');
       this.drawerHandleEl.setAttribute('aria-expanded', 'true');
       const hint = this.drawerHandleEl.querySelector('.handle-hint');
       if (hint) hint.textContent = 'recolher';
@@ -932,6 +955,22 @@ export class UIController {
     this.bmIdleToggleEl.setAttribute('aria-pressed', String(isOn));
     const txt = this.bmIdleToggleEl.querySelector('.switch-text');
     if (txt) txt.textContent = isOn ? 'Ativa' : 'Pausada';
+  }
+
+  setDialogsMutedState(muted) {
+    if (!this.dialogsToggleEl) return;
+    const isOn = !muted;
+    this.dialogsToggleEl.classList.toggle('is-on', isOn);
+    this.dialogsToggleEl.setAttribute('aria-pressed', String(isOn));
+    const txt = this.dialogsToggleEl.querySelector('.switch-text');
+    if (txt) txt.textContent = isOn ? 'Ativas' : 'Silenciadas';
+  }
+
+  triggerGlassRipple() {
+    if (!this.glassRippleEl) return;
+    this.glassRippleEl.classList.remove('is-pulsing');
+    void this.glassRippleEl.offsetWidth;
+    this.glassRippleEl.classList.add('is-pulsing');
   }
 
   setStageModeLabel(mode) {

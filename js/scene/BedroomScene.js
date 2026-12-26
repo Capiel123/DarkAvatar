@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 
 /**
- * Nordic minimalist luxury bedroom carved into dark cave stone.
- * Modular room container so future rooms (living room, kitchen, bath) can connect seamlessly.
- * Performance-locked for 60 FPS mobile:
- * - Zero external heavy assets (procedural CanvasTexture oak, cave basalt, linen, rug)
- * - Shared rock geometries reused across outcrops and linear fireplace hearth
- * - 2 unshadowed warm PointLights with organic fire flicker
+ * Nordic minimalist luxury cave-hybrid bedroom (V2.9):
+ * - No fireplace/heat (calibrated for Brazil climate & breathable mystery)
+ * - Panoramic minimalist window on right wall with serene twilight mountain-lake view & natural light wash
+ * - Scandinavian frosted alabaster bedside lamp (replaces candle flame)
+ * - 360-degree dynamic cutaway wallGroups (back, left, right): any wall/rock blocking camera automatically hides!
+ * - Zero heavy external assets (all procedural CanvasTextures, 60 FPS mobile friendly)
  */
 export class BedroomScene {
   constructor(renderer) {
@@ -15,22 +15,29 @@ export class BedroomScene {
     this.group.visible = false;
 
     this.interactables = [];
-    this.fireLights = [];
-    this.flames = [];
-    this.emberMats = [];
-    this.sparks = null;
-    this.sparkData = [];
+    this.windowLights = [];
     this.coveMats = [];
+    this.lampGlowMats = [];
     this.dimFactor = 1.0;
     this.targetDimFactor = 1.0;
     this.foodBowlGroup = null;
     this.foodPulseTime = 0;
 
+    // Directional cutaway containers so 360° orbit NEVER gets stuck behind a rock or wall
+    this.wallGroups = {
+      back: new THREE.Group(),
+      left: new THREE.Group(),
+      right: new THREE.Group(),
+    };
+    this.wallGroups.back.name = 'BedroomWall_Back';
+    this.wallGroups.left.name = 'BedroomWall_Left';
+    this.wallGroups.right.name = 'BedroomWall_Right';
+    this.group.add(this.wallGroups.back, this.wallGroups.left, this.wallGroups.right);
+
     // Coordinates shared with AvatarManager & main.js for walking & sleeping
-    this.bounds = { minX: -2.4, maxX: 2.1, minZ: -2.1, maxZ: 2.2 };
-    // Bed collision footprint (expanded slightly for capsule margin)
-    this.bedObstacle = { minX: -2.6, maxX: -0.05, minZ: -2.8, maxZ: -0.15 };
-    this.bedAnchor = new THREE.Vector3(0.22, 0, -1.25);
+    this.bounds = { minX: -2.35, maxX: 2.25, minZ: -2.05, maxZ: 2.25 };
+    this.bedObstacle = { minX: -2.55, maxX: -0.05, minZ: -2.8, maxZ: -0.15 };
+    this.bedAnchor = new THREE.Vector3(0.24, 0, -1.25);
     this.sleepPose = {
       position: new THREE.Vector3(-0.94, 0.558, -0.54),
       yaw: 0.0,
@@ -40,13 +47,13 @@ export class BedroomScene {
     this.geometries = [];
     this.materials = [];
 
-    this.envRT = this._buildWarmCaveEnv(renderer);
+    this.envRT = this._buildNordicWindowEnv(renderer);
     this._buildTextures();
-    this._buildRoomShell();
+    this._buildFloorAndRug();
+    this._buildWallsAndWindow();
     this._buildCaveRocks();
     this._buildBed();
-    this._buildNightstandAndCandle();
-    this._buildFireplace();
+    this._buildNightstandAndLamp();
     this._buildSideTableAndBowl();
   }
 
@@ -73,17 +80,17 @@ export class BedroomScene {
     };
   }
 
-  _buildWarmCaveEnv(renderer) {
+  _buildNordicWindowEnv(renderer) {
     const studioScene = new THREE.Scene();
-    studioScene.background = new THREE.Color(0x090604);
+    studioScene.background = new THREE.Color(0x18202c);
 
     const box = new THREE.Mesh(
       new THREE.BoxGeometry(16, 16, 16),
-      new THREE.MeshBasicMaterial({ color: 0x090604, side: THREE.BackSide }),
+      new THREE.MeshBasicMaterial({ color: 0x18202c, side: THREE.BackSide }),
     );
     studioScene.add(box);
 
-    const addPanel = (colorHex, intensity, w, h, pos, target = [0, 1.0, 0]) => {
+    const addPanel = (colorHex, intensity, w, h, pos, target = [0, 1.0, -0.5]) => {
       const c = new THREE.Color(colorHex).multiplyScalar(intensity);
       const mesh = new THREE.Mesh(
         new THREE.PlaneGeometry(w, h),
@@ -94,15 +101,16 @@ export class BedroomScene {
       studioScene.add(mesh);
     };
 
-    // Hearth fire glow from the right side
-    addPanel(0xff8a26, 6.2, 2.8, 2.2, [4.2, 1.1, -1.6], [-0.5, 0.9, -0.5]);
-    addPanel(0xffb85c, 3.6, 3.2, 1.4, [3.2, 2.4, 1.8], [0, 0.8, -0.8]);
-    // Soft warm amber cove reflection behind bed
-    addPanel(0xffcc88, 2.8, 4.8, 1.2, [-1.0, 2.2, -4.4], [-0.5, 1.0, 0]);
-    // Cool moonlight subtle fill from front-left opening so cave stone & dark clothing keep readable silhouette
-    addPanel(0x5f7396, 1.15, 4.0, 3.6, [-4.0, 2.8, 3.6], [0, 1.0, -0.5]);
-    // Warm overhead bounce
-    addPanel(0xffd6a6, 1.5, 3.4, 2.4, [0, 5.2, 0.2], [0, 0.5, -0.5]);
+    // Cool-silver serene twilight sky bouncing in from the panoramic right window
+    addPanel(0xc8dcf4, 4.4, 5.2, 3.2, [5.0, 1.9, -0.8]);
+    // Soft pale-horizon warm undertone
+    addPanel(0xf3d7b8, 2.2, 4.4, 1.6, [4.6, 1.1, -2.0]);
+    // Warm subtle alabaster bounce from bedside lamp on the left
+    addPanel(0xffd7a4, 2.1, 2.4, 2.2, [-4.2, 1.4, -1.6]);
+    // Overhead soft skylight bounce so the room feels mysterious yet breathable
+    addPanel(0xcfdbe8, 1.9, 5.0, 4.0, [0, 5.2, 0.2]);
+    // Gentle front fill so avatar clothing reads clearly from every orbit angle
+    addPanel(0xb6c6dc, 1.6, 4.8, 3.6, [-1.5, 2.4, 4.8]);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const rt = pmrem.fromScene(studioScene, 0.04);
@@ -118,7 +126,8 @@ export class BedroomScene {
     this.plasterTex = this._makePlasterTexture();
     this.rugTex = this._makeRugTexture();
     this.linenTex = this._makeLinenTexture();
-    this.flameTex = this._makeFlameTexture();
+    this.windowViewTex = this._makeSereneLandscapeTexture();
+    this.floorLightTex = this._makeWindowFloorWashTexture();
   }
 
   _makeOakTexture() {
@@ -128,7 +137,7 @@ export class BedroomScene {
     const ctx = c.getContext('2d');
     const rand = this._seededRand(42);
 
-    ctx.fillStyle = '#2d2218';
+    ctx.fillStyle = '#3f3225';
     ctx.fillRect(0, 0, 512, 512);
 
     const planks = 6;
@@ -136,17 +145,16 @@ export class BedroomScene {
     for (let i = 0; i < planks; i++) {
       const x = i * pw;
       const shade = (rand() - 0.5) * 18;
-      const r = Math.round(52 + shade);
-      const g = Math.round(38 + shade * 0.8);
-      const b = Math.round(27 + shade * 0.6);
+      const r = Math.round(78 + shade);
+      const g = Math.round(62 + shade * 0.85);
+      const b = Math.round(47 + shade * 0.7);
       ctx.fillStyle = `rgb(${r},${g},${b})`;
       ctx.fillRect(x, 0, pw, 512);
 
-      // Subtle wood grain fibers
       for (let s = 0; s < 55; s++) {
         const gx = x + rand() * pw;
-        const alpha = 0.04 + rand() * 0.1;
-        ctx.strokeStyle = rand() > 0.45 ? `rgba(22,15,10,${alpha})` : `rgba(110,80,54,${alpha})`;
+        const alpha = 0.04 + rand() * 0.09;
+        ctx.strokeStyle = rand() > 0.45 ? `rgba(30,22,16,${alpha})` : `rgba(148,118,88,${alpha})`;
         ctx.lineWidth = 0.8 + rand() * 1.4;
         ctx.beginPath();
         ctx.moveTo(gx, 0);
@@ -155,8 +163,7 @@ export class BedroomScene {
         ctx.stroke();
       }
 
-      // Plank seams
-      ctx.fillStyle = 'rgba(10, 7, 5, 0.72)';
+      ctx.fillStyle = 'rgba(18, 13, 10, 0.58)';
       ctx.fillRect(x, 0, 2, 512);
       const jointY = Math.round(rand() * 380 + 60);
       ctx.fillRect(x, jointY, pw, 2);
@@ -181,11 +188,11 @@ export class BedroomScene {
     ctx.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 6; i++) {
       const x = (i * 256) / 6;
-      ctx.fillStyle = '#202020';
+      ctx.fillStyle = '#262626';
       ctx.fillRect(x, 0, 2, 256);
       for (let s = 0; s < 26; s++) {
         const gx = x + rand() * (256 / 6);
-        const v = Math.round(95 + rand() * 75);
+        const v = Math.round(98 + rand() * 68);
         ctx.strokeStyle = `rgb(${v},${v},${v})`;
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -208,38 +215,35 @@ export class BedroomScene {
     const ctx = c.getContext('2d');
     const rand = this._seededRand(108);
 
-    ctx.fillStyle = '#24201c';
+    ctx.fillStyle = '#383430';
     ctx.fillRect(0, 0, 512, 512);
 
-    // Stratified mineral layers
     for (let y = 0; y < 512; y += 6) {
-      const lum = 28 + Math.sin(y * 0.085) * 8 + (rand() - 0.5) * 14;
-      const r = Math.round(lum + 5);
-      const g = Math.round(lum + 1);
-      const b = Math.round(lum - 3);
+      const lum = 50 + Math.sin(y * 0.085) * 10 + (rand() - 0.5) * 16;
+      const r = Math.round(lum + 4);
+      const g = Math.round(lum + 2);
+      const b = Math.round(lum - 1);
       ctx.fillStyle = `rgba(${r},${g},${b},0.55)`;
       ctx.fillRect(0, y, 512, 6 + rand() * 5);
     }
 
-    // Blotches and basalt speckles
     for (let i = 0; i < 480; i++) {
       const x = rand() * 512;
       const y = rand() * 512;
       const rad = 4 + rand() * 28;
-      const dark = rand() > 0.42;
+      const dark = rand() > 0.44;
       ctx.fillStyle = dark
-        ? `rgba(12,10,9,${0.08 + rand() * 0.16})`
-        : `rgba(88,74,60,${0.06 + rand() * 0.12})`;
+        ? `rgba(18,16,15,${0.08 + rand() * 0.16})`
+        : `rgba(128,118,108,${0.07 + rand() * 0.14})`;
       ctx.beginPath();
       ctx.ellipse(x, y, rad * 1.4, rad * 0.65, rand() * Math.PI, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Subtle mineral fissures
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 22; i++) {
       let x = rand() * 512;
       let y = rand() * 512;
-      ctx.strokeStyle = `rgba(9,8,7,${0.25 + rand() * 0.3})`;
+      ctx.strokeStyle = `rgba(14,12,11,${0.24 + rand() * 0.28})`;
       ctx.lineWidth = 1 + rand() * 2;
       ctx.beginPath();
       ctx.moveTo(x, y);
@@ -269,7 +273,7 @@ export class BedroomScene {
     ctx.fillStyle = '#808080';
     ctx.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 420; i++) {
-      const v = Math.round(45 + rand() * 165);
+      const v = Math.round(48 + rand() * 160);
       ctx.fillStyle = `rgba(${v},${v},${v},0.35)`;
       ctx.beginPath();
       ctx.ellipse(rand() * 256, rand() * 256, 6 + rand() * 22, 3 + rand() * 11, rand() * 3, 0, Math.PI * 2);
@@ -288,13 +292,13 @@ export class BedroomScene {
     c.height = 512;
     const ctx = c.getContext('2d');
     const rand = this._seededRand(77);
-    ctx.fillStyle = '#1f1b18';
+    ctx.fillStyle = '#2d2d30';
     ctx.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 360; i++) {
-      const v = Math.round(22 + rand() * 24);
-      ctx.fillStyle = `rgba(${v + 4},${v},${v - 3},0.16)`;
+      const v = Math.round(38 + rand() * 24);
+      ctx.fillStyle = `rgba(${v + 2},${v + 2},${v + 5},0.16)`;
       ctx.beginPath();
-      ctx.arc(rand() * 512, rand() * 512, 12 + rand() * 44, 0, Math.PI * 2);
+      ctx.arc(rand() * 512, rand() * 512, 14 + rand() * 44, 0, Math.PI * 2);
       ctx.fill();
     }
     const tex = new THREE.CanvasTexture(c);
@@ -311,17 +315,16 @@ export class BedroomScene {
     c.height = 256;
     const ctx = c.getContext('2d');
     const rand = this._seededRand(204);
-    ctx.fillStyle = '#403830';
+    ctx.fillStyle = '#5c554d';
     ctx.fillRect(0, 0, 256, 256);
     for (let y = 0; y < 256; y += 2) {
       for (let x = 0; x < 256; x += 2) {
-        const d = (rand() - 0.5) * 28;
-        ctx.fillStyle = `rgb(${Math.round(68 + d)},${Math.round(59 + d * 0.9)},${Math.round(50 + d * 0.8)})`;
+        const d = (rand() - 0.5) * 26;
+        ctx.fillStyle = `rgb(${Math.round(92 + d)},${Math.round(85 + d * 0.9)},${Math.round(77 + d * 0.85)})`;
         ctx.fillRect(x, y, 2, 2);
       }
     }
-    // Minimal woven border line
-    ctx.strokeStyle = 'rgba(28, 22, 17, 0.5)';
+    ctx.strokeStyle = 'rgba(38, 34, 30, 0.42)';
     ctx.lineWidth = 4;
     ctx.strokeRect(12, 12, 232, 232);
     const tex = new THREE.CanvasTexture(c);
@@ -338,10 +341,10 @@ export class BedroomScene {
     c.height = 256;
     const ctx = c.getContext('2d');
     const rand = this._seededRand(311);
-    ctx.fillStyle = '#5c554c';
+    ctx.fillStyle = '#6c665f';
     ctx.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 128; i++) {
-      ctx.fillStyle = `rgba(255,244,230,${0.015 + rand() * 0.035})`;
+      ctx.fillStyle = `rgba(255,250,242,${0.018 + rand() * 0.032})`;
       ctx.fillRect(0, i * 2, 256, 1);
       ctx.fillRect(i * 2, 0, 1, 256);
     }
@@ -353,30 +356,140 @@ export class BedroomScene {
     return this._trackTex(tex);
   }
 
-  _makeFlameTexture() {
+  /**
+   * Tranquil misty Nordic dusk/dawn mountain & lake landscape painted procedurally on 1024x512 canvas.
+   */
+  _makeSereneLandscapeTexture() {
+    const W = 1024;
+    const H = 512;
     const c = document.createElement('canvas');
-    c.width = 128;
-    c.height = 192;
+    c.width = W;
+    c.height = H;
     const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, 128, 192);
-    const grad = ctx.createRadialGradient(64, 146, 6, 64, 120, 74);
-    grad.addColorStop(0.0, 'rgba(255, 252, 224, 1.0)');
-    grad.addColorStop(0.28, 'rgba(255, 210, 78, 0.94)');
-    grad.addColorStop(0.62, 'rgba(255, 118, 22, 0.56)');
-    grad.addColorStop(1.0, 'rgba(180, 38, 0, 0.0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(64, 14);
-    ctx.bezierCurveTo(106, 76, 116, 152, 64, 178);
-    ctx.bezierCurveTo(12, 152, 22, 76, 64, 14);
-    ctx.closePath();
-    ctx.fill();
-    return this._trackTex(new THREE.CanvasTexture(c));
+    const rand = this._seededRand(707);
+
+    // Sky gradient: calm slate blue melting into soft pale golden horizon
+    const sky = ctx.createLinearGradient(0, 0, 0, H * 0.66);
+    sky.addColorStop(0.0, '#1f2c3f');
+    sky.addColorStop(0.38, '#3f5670');
+    sky.addColorStop(0.72, '#8fa3b4');
+    sky.addColorStop(1.0, '#ebd5b8');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H * 0.68);
+
+    // Soft pale morning sun/moon haze behind clouds
+    const glow = ctx.createRadialGradient(W * 0.62, H * 0.42, 18, W * 0.62, H * 0.42, 290);
+    glow.addColorStop(0.0, 'rgba(255, 244, 224, 0.85)');
+    glow.addColorStop(0.35, 'rgba(242, 214, 178, 0.34)');
+    glow.addColorStop(1.0, 'rgba(242, 214, 178, 0.0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H * 0.68);
+
+    // Subtle wispy clouds
+    for (let i = 0; i < 16; i++) {
+      const cx = rand() * W;
+      const cy = H * (0.14 + rand() * 0.32);
+      const cw = 90 + rand() * 220;
+      const ch = 10 + rand() * 26;
+      const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, cw * 0.5);
+      cg.addColorStop(0, 'rgba(244, 238, 228, 0.16)');
+      cg.addColorStop(1, 'rgba(244, 238, 228, 0.0)');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, cw, ch, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Layered misty mountain ranges
+    const drawRidge = (baseY, amp, freq, col, seedOff) => {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      for (let x = 0; x <= W; x += 8) {
+        const t = x / W;
+        const y = baseY
+          - Math.sin(t * Math.PI * freq + seedOff) * amp
+          - Math.sin(t * Math.PI * freq * 2.3 + seedOff * 1.9) * (amp * 0.36)
+          - Math.cos(t * Math.PI * 7.5 + seedOff) * (amp * 0.12);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(W, H);
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    drawRidge(H * 0.58, 72, 2.2, '#5e6f82', 0.5);
+    // Mist layer between mountain ridges
+    const mist1 = ctx.createLinearGradient(0, H * 0.44, 0, H * 0.64);
+    mist1.addColorStop(0, 'rgba(218, 224, 230, 0.0)');
+    mist1.addColorStop(1, 'rgba(218, 224, 230, 0.45)');
+    ctx.fillStyle = mist1;
+    ctx.fillRect(0, H * 0.44, W, H * 0.22);
+
+    drawRidge(H * 0.62, 54, 2.9, '#394958', 2.1);
+
+    // Distant pine/forest shoreline silhouettes
+    ctx.fillStyle = '#202b33';
+    ctx.fillRect(0, H * 0.645, W, H * 0.04);
+    for (let x = 0; x < W; x += 10 + rand() * 8) {
+      const th = 14 + rand() * 26;
+      const tw = 7 + rand() * 6;
+      ctx.beginPath();
+      ctx.moveTo(x, H * 0.65 - th);
+      ctx.lineTo(x - tw, H * 0.655);
+      ctx.lineTo(x + tw, H * 0.655);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Calm reflective lake
+    const lake = ctx.createLinearGradient(0, H * 0.65, 0, H);
+    lake.addColorStop(0.0, '#728394');
+    lake.addColorStop(0.28, '#465868');
+    lake.addColorStop(0.7, '#283440');
+    lake.addColorStop(1.0, '#18212a');
+    ctx.fillStyle = lake;
+    ctx.fillRect(0, H * 0.65, W, H * 0.35);
+
+    // Pale horizon reflection streak on water
+    const refl = ctx.createRadialGradient(W * 0.62, H * 0.69, 8, W * 0.62, H * 0.78, 260);
+    refl.addColorStop(0.0, 'rgba(245, 226, 198, 0.48)');
+    refl.addColorStop(1.0, 'rgba(245, 226, 198, 0.0)');
+    ctx.fillStyle = refl;
+    ctx.fillRect(0, H * 0.65, W, H * 0.35);
+
+    // Subtle water ripples
+    for (let i = 0; i < 60; i++) {
+      const ry = H * (0.67 + rand() * 0.31);
+      const rx = rand() * W;
+      const rw = 20 + rand() * 110;
+      ctx.fillStyle = `rgba(220, 232, 244, ${0.03 + rand() * 0.06})`;
+      ctx.fillRect(rx, ry, rw, 1.5);
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return this._trackTex(tex);
   }
 
-  /**
-   * Reusable stratified cave rock generator (3–4 shared geometries instanced across the room).
-   */
+  _makeWindowFloorWashTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 256, 256);
+    const g = ctx.createLinearGradient(256, 0, 0, 0);
+    g.addColorStop(0.0, 'rgba(216, 232, 248, 0.28)');
+    g.addColorStop(0.45, 'rgba(224, 226, 232, 0.12)');
+    g.addColorStop(1.0, 'rgba(224, 226, 232, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 20, 256, 216);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return this._trackTex(tex);
+  }
+
   _createRockGeometry(seed, radius = 1.0, sx = 1.0, sy = 1.0, sz = 1.0) {
     const geo = new THREE.IcosahedronGeometry(radius, 3);
     const pos = geo.attributes.position;
@@ -384,14 +497,13 @@ export class BedroomScene {
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i);
       const n1 = Math.sin(v.x * 2.3 + seed * 1.7) * Math.cos(v.y * 2.9 - seed * 0.9) * Math.sin(v.z * 2.1 + seed * 2.3);
-      const strata = Math.sin(v.y * 6.8 + n1 * 1.4 + seed) * 0.085;
-      const n2 = Math.cos((v.x + v.z) * 4.4 + seed * 3.1) * 0.07;
-      const disp = 1.0 + n1 * 0.22 + strata + n2;
+      const strata = Math.sin(v.y * 6.8 + n1 * 1.4 + seed) * 0.08;
+      const n2 = Math.cos((v.x + v.z) * 4.4 + seed * 3.1) * 0.065;
+      const disp = 1.0 + n1 * 0.20 + strata + n2;
       v.multiplyScalar(disp);
       v.x *= sx;
       v.y *= sy;
       v.z *= sz;
-      // Flatten slight bottom ledge for crisp floor seating
       if (v.y < -radius * sy * 0.62) {
         v.y = -radius * sy * 0.62;
       }
@@ -401,18 +513,17 @@ export class BedroomScene {
     return this._trackGeo(geo);
   }
 
-  _buildRoomShell() {
+  _buildFloorAndRug() {
     const floorMat = this._trackMat(new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: this.oakTex,
       bumpMap: this.oakBump,
-      bumpScale: 0.018,
-      roughness: 0.62,
-      metalness: 0.05,
-      envMapIntensity: 0.65,
+      bumpScale: 0.015,
+      roughness: 0.56,
+      metalness: 0.04,
+      envMapIntensity: 0.72,
     }));
 
-    // Smoked Nordic oak floor (wide open so front camera is never occluded)
     const floor = new THREE.Mesh(this._trackGeo(new THREE.PlaneGeometry(7.2, 6.8)), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(0, 0, -0.25);
@@ -421,96 +532,186 @@ export class BedroomScene {
     this.group.add(floor);
     this.floorMesh = floor;
 
-    // Minimalist woven bouclé rug under bed & extending into bedside
+    // Soft natural twilight/morning light patch streaming from the right window onto the oak floor
+    const washMat = this._trackMat(new THREE.MeshBasicMaterial({
+      map: this.floorLightTex,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    }));
+    const wash = new THREE.Mesh(this._trackGeo(new THREE.PlaneGeometry(3.6, 2.75)), washMat);
+    wash.rotation.x = -Math.PI / 2;
+    wash.position.set(1.18, 0.004, -1.15);
+    this.windowFloorWashMat = washMat;
+    this.group.add(wash);
+
+    // Minimalist woven bouclé rug under bed
     const rugMat = this._trackMat(new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: this.rugTex,
       roughness: 0.96,
       metalness: 0.0,
-      envMapIntensity: 0.3,
+      envMapIntensity: 0.35,
     }));
     const rug = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(3.2, 0.014, 2.85)), rugMat);
     rug.position.set(-0.95, 0.007, -1.32);
     rug.receiveShadow = true;
     this.group.add(rug);
+  }
 
-    // Architectural dark microcement walls (Back + Left + partial Right hearth wall; +Z/+X open for camera!)
+  _buildWallsAndWindow() {
     const wallMat = this._trackMat(new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: this.plasterTex,
-      roughness: 0.88,
+      roughness: 0.85,
       metalness: 0.02,
-      envMapIntensity: 0.45,
+      envMapIntensity: 0.55,
+    }));
+    const plinthMat = this._trackMat(new THREE.MeshStandardMaterial({
+      color: 0x1e1f22,
+      roughness: 0.65,
+      metalness: 0.12,
+    }));
+    const frameMat = this._trackMat(new THREE.MeshStandardMaterial({
+      color: 0x15171b,
+      roughness: 0.38,
+      metalness: 0.72,
     }));
 
+    // === BACK WALL GROUP (cutaway when camera goes behind z < -1.35) ===
     const backWall = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(7.2, 3.45, 0.18)), wallMat);
     backWall.position.set(0, 1.725, -3.15);
     backWall.receiveShadow = true;
-    this.group.add(backWall);
+    this.wallGroups.back.add(backWall);
 
-    const leftWall = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.18, 3.45, 5.2)), wallMat);
-    leftWall.position.set(-3.18, 1.725, -0.65);
-    leftWall.receiveShadow = true;
-    this.group.add(leftWall);
+    const backPlinth = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(7.2, 0.09, 0.08)), plinthMat);
+    backPlinth.position.set(0, 0.045, -3.04);
+    this.wallGroups.back.add(backPlinth);
 
-    const rightWall = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.18, 3.45, 3.2)), wallMat);
-    rightWall.position.set(3.05, 1.725, -1.62);
-    rightWall.receiveShadow = true;
-    this.group.add(rightWall);
-
-    // Subtle floating Nordic slatted wood accent panel behind the bed
+    // Nordic vertical slatted wood accent panel behind the bed
     const slatMat = this._trackMat(new THREE.MeshStandardMaterial({
-      color: 0x4b3826,
-      roughness: 0.56,
+      color: 0x624b35,
+      roughness: 0.54,
       metalness: 0.04,
       envMapIntensity: 0.65,
     }));
     const slatBacking = new THREE.Mesh(
       this._trackGeo(new THREE.BoxGeometry(2.35, 2.75, 0.04)),
-      this._trackMat(new THREE.MeshStandardMaterial({ color: 0x110d0a, roughness: 0.92 })),
+      this._trackMat(new THREE.MeshStandardMaterial({ color: 0x1a1614, roughness: 0.9 })),
     );
     slatBacking.position.set(-1.12, 1.5, -3.02);
-    this.group.add(slatBacking);
+    this.wallGroups.back.add(slatBacking);
 
     const slatGeo = this._trackGeo(new THREE.BoxGeometry(0.042, 2.72, 0.045));
-    const slatCount = 26;
-    for (let i = 0; i < slatCount; i++) {
+    for (let i = 0; i < 26; i++) {
       const s = new THREE.Mesh(slatGeo, slatMat);
       s.position.set(-2.22 + i * 0.088, 1.5, -2.99);
       s.receiveShadow = true;
-      this.group.add(s);
+      this.wallGroups.back.add(s);
     }
 
-    // Minimalist architectural stone plinth / baseboard
-    const plinthMat = this._trackMat(new THREE.MeshStandardMaterial({
-      color: 0x141210,
-      roughness: 0.65,
-      metalness: 0.12,
-    }));
-    const backPlinth = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(7.2, 0.09, 0.08)), plinthMat);
-    backPlinth.position.set(0, 0.045, -3.04);
-    this.group.add(backPlinth);
-
-    // Architectural overhead timber beam framing the sanctuary
-    const beamMat = this._trackMat(new THREE.MeshStandardMaterial({
-      color: 0x2a1f16,
-      roughness: 0.72,
-      metalness: 0.05,
-    }));
-    const beam = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(6.8, 0.18, 0.28)), beamMat);
-    beam.position.set(-0.05, 3.22, -2.85);
-    this.group.add(beam);
-
-    // Warm golden indirect LED cove strips (fire-amber glow)
-    const coveMat = this._trackMat(new THREE.MeshBasicMaterial({ color: 0xffaa44 }));
+    // Subtle soft warm-neutral cove light framing headboard
+    const coveMat = this._trackMat(new THREE.MeshBasicMaterial({ color: 0xf4d8b0 }));
     this.coveMats.push(coveMat);
     const backCove = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(2.38, 0.025, 0.03)), coveMat);
     backCove.position.set(-1.12, 2.88, -2.98);
-    this.group.add(backCove);
+    this.wallGroups.back.add(backCove);
 
     const sideCove = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.025, 2.4, 0.025)), coveMat);
     sideCove.position.set(0.06, 1.5, -2.98);
-    this.group.add(sideCove);
+    this.wallGroups.back.add(sideCove);
+
+    const beam = new THREE.Mesh(
+      this._trackGeo(new THREE.BoxGeometry(6.8, 0.16, 0.26)),
+      this._trackMat(new THREE.MeshStandardMaterial({ color: 0x3b2d21, roughness: 0.68 })),
+    );
+    beam.position.set(-0.05, 3.24, -2.85);
+    this.wallGroups.back.add(beam);
+
+    // === LEFT WALL GROUP (cutaway when camera goes left x < -1.45) ===
+    const leftWall = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.18, 3.45, 5.2)), wallMat);
+    leftWall.position.set(-3.18, 1.725, -0.65);
+    leftWall.receiveShadow = true;
+    this.wallGroups.left.add(leftWall);
+
+    // === RIGHT WALL + PANORAMIC TRANQUIL WINDOW GROUP (cutaway when camera goes right x > 1.45) ===
+    // Built as 4 framing wall sections around a large panoramic window opening (2.65m x 1.65m, center y=1.68, z=-1.15)
+    const wallX = 3.05;
+    const winW = 2.65;
+    const winH = 1.65;
+    const winCenterZ = -1.15;
+    const winCenterY = 1.68;
+
+    const belowWin = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.18, winCenterY - winH * 0.5, 4.4)), wallMat);
+    belowWin.position.set(wallX, (winCenterY - winH * 0.5) * 0.5, -1.05);
+    belowWin.receiveShadow = true;
+    this.wallGroups.right.add(belowWin);
+
+    const topH = 3.45 - (winCenterY + winH * 0.5);
+    const aboveWin = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.18, topH, 4.4)), wallMat);
+    aboveWin.position.set(wallX, winCenterY + winH * 0.5 + topH * 0.5, -1.05);
+    this.wallGroups.right.add(aboveWin);
+
+    // Side piers flanking the window
+    const backPierLen = (winCenterZ - winW * 0.5) - (-3.25);
+    if (backPierLen > 0.05) {
+      const pierBack = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.18, winH, backPierLen)), wallMat);
+      pierBack.position.set(wallX, winCenterY, -3.25 + backPierLen * 0.5);
+      this.wallGroups.right.add(pierBack);
+    }
+    const frontPierLen = 1.15 - (winCenterZ + winW * 0.5);
+    if (frontPierLen > 0.05) {
+      const pierFront = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.18, winH, frontPierLen)), wallMat);
+      pierFront.position.set(wallX, winCenterY, winCenterZ + winW * 0.5 + frontPierLen * 0.5);
+      this.wallGroups.right.add(pierFront);
+    }
+
+    // Serene outdoor landscape backdrop slightly recessed outside the window opening
+    const viewMat = this._trackMat(new THREE.MeshBasicMaterial({
+      map: this.windowViewTex,
+      side: THREE.DoubleSide,
+    }));
+    this.windowViewMat = viewMat;
+    const viewPlane = new THREE.Mesh(this._trackGeo(new THREE.PlaneGeometry(winW + 0.14, winH + 0.12)), viewMat);
+    viewPlane.position.set(wallX + 0.16, winCenterY, winCenterZ);
+    viewPlane.rotation.y = -Math.PI / 2;
+    this.wallGroups.right.add(viewPlane);
+
+    // Minimalist matte-black aluminum window frame + slender vertical mullion
+    const barThick = 0.055;
+    const topFrame = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.24, barThick, winW + barThick)), frameMat);
+    topFrame.position.set(wallX, winCenterY + winH * 0.5, winCenterZ);
+    const botFrame = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.28, barThick + 0.015, winW + barThick)), frameMat);
+    botFrame.position.set(wallX - 0.02, winCenterY - winH * 0.5, winCenterZ);
+    const lFrame = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.24, winH, barThick)), frameMat);
+    lFrame.position.set(wallX, winCenterY, winCenterZ - winW * 0.5);
+    const rFrame = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.24, winH, barThick)), frameMat);
+    rFrame.position.set(wallX, winCenterY, winCenterZ + winW * 0.5);
+    const mullion = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.08, winH, 0.03)), frameMat);
+    mullion.position.set(wallX + 0.02, winCenterY, winCenterZ - 0.05);
+    this.wallGroups.right.add(topFrame, botFrame, lFrame, rFrame, mullion);
+
+    // Subtle reflective window glass pane
+    const glass = new THREE.Mesh(
+      this._trackGeo(new THREE.PlaneGeometry(winW, winH)),
+      this._trackMat(new THREE.MeshPhysicalMaterial({
+        color: 0xcfe0f2,
+        transparent: true,
+        opacity: 0.12,
+        roughness: 0.08,
+        metalness: 0.1,
+        depthWrite: false,
+      })),
+    );
+    glass.position.set(wallX + 0.04, winCenterY, winCenterZ);
+    glass.rotation.y = -Math.PI / 2;
+    this.wallGroups.right.add(glass);
+
+    // Natural twilight sky light streaming softly in from the window (unshadowed, 60 FPS safe!)
+    const windowLight = new THREE.PointLight(0xdce8f8, 3.6, 10.5, 1.4);
+    windowLight.position.set(2.35, 1.78, -1.15);
+    this.group.add(windowLight);
+    this.windowLights.push({ light: windowLight, baseIntensity: 3.6 });
   }
 
   _buildCaveRocks() {
@@ -518,53 +719,46 @@ export class BedroomScene {
       color: 0xffffff,
       map: this.rockTex,
       bumpMap: this.rockBump,
-      bumpScale: 0.095,
-      roughness: 0.91,
-      metalness: 0.05,
-      envMapIntensity: 0.55,
+      bumpScale: 0.08,
+      roughness: 0.88,
+      metalness: 0.04,
+      envMapIntensity: 0.58,
     }));
 
-    // 4 reusable cave rock archetypes
     const rockProtos = [
-      this._createRockGeometry(1.1, 0.95, 1.15, 0.95, 0.78),
-      this._createRockGeometry(3.7, 0.85, 1.35, 0.78, 0.72),
-      this._createRockGeometry(6.4, 0.65, 0.92, 1.45, 0.75),
-      this._createRockGeometry(9.2, 0.45, 1.25, 0.68, 0.95),
+      this._createRockGeometry(1.1, 0.90, 1.12, 0.95, 0.62),
+      this._createRockGeometry(3.7, 0.80, 1.28, 0.78, 0.60),
+      this._createRockGeometry(6.4, 0.60, 0.85, 1.38, 0.58),
+      this._createRockGeometry(9.2, 0.42, 1.18, 0.65, 0.75),
     ];
 
-    const place = (protoIdx, x, y, z, rx, ry, rz, sx, sy, sz) => {
+    const place = (targetGroup, protoIdx, x, y, z, rx, ry, rz, sx, sy, sz) => {
       const m = new THREE.Mesh(rockProtos[protoIdx], rockMat);
       m.position.set(x, y, z);
       m.rotation.set(rx, ry, rz);
       m.scale.set(sx, sy, sz);
       m.castShadow = true;
       m.receiveShadow = true;
-      this.group.add(m);
+      targetGroup.add(m);
       return m;
     };
 
-    // Left cave wall corner protruding organically past the straight plaster wall
-    place(0, -2.92, 1.15, -2.55, 0.12, 0.35, 0.06, 1.05, 1.55, 0.92);
-    place(2, -3.05, 2.25, -1.55, 0.05, 0.65, -0.18, 0.82, 1.28, 1.05);
-    place(1, -3.08, 0.48, -0.82, 0.08, 1.42, 0.04, 0.82, 0.85, 1.02);
-    place(3, -2.72, 0.22, -2.02, 0.0, 0.82, 0.0, 1.15, 0.85, 0.95);
-    place(3, -2.85, 0.2, 0.35, 0.1, 2.1, -0.05, 0.92, 0.72, 0.88);
+    // Hug rocks flush to their respective directional walls so cutaway cleanly clears camera view 360°!
+    // Left wall rocks
+    place(this.wallGroups.left, 2, -3.02, 1.35, -2.55, 0.08, 0.35, 0.04, 0.88, 1.48, 0.82);
+    place(this.wallGroups.left, 1, -3.06, 2.38, -1.42, 0.06, 0.72, -0.14, 0.68, 1.10, 0.88);
+    place(this.wallGroups.left, 3, -2.92, 0.25, -0.78, 0.0, 1.45, 0.0, 0.75, 0.82, 0.92);
 
-    // Center-back cave rock seam between slatted headboard wall & hearth
-    place(2, 0.68, 1.38, -2.98, 0.06, 0.18, 0.08, 0.96, 1.52, 0.72);
-    place(0, 1.42, 2.48, -2.92, 0.18, -0.45, 0.22, 1.25, 0.75, 0.78);
-    place(1, 0.75, 0.36, -2.72, -0.04, 0.55, 0.02, 0.86, 0.72, 0.62);
+    // Back wall rocks (accenting the architectural slatted panel)
+    place(this.wallGroups.back, 2, 0.72, 1.36, -2.98, 0.05, 0.16, 0.06, 0.88, 1.46, 0.65);
+    place(this.wallGroups.back, 0, 1.48, 2.52, -2.96, 0.14, -0.4, 0.18, 1.18, 0.70, 0.68);
+    place(this.wallGroups.back, 1, 0.80, 0.36, -2.84, -0.03, 0.52, 0.02, 0.78, 0.66, 0.56);
+    place(this.wallGroups.back, 1, -1.98, 3.16, -2.72, 0.12, 0.25, 0.04, 1.32, 0.52, 0.72);
 
-    // Dramatic cave massif framing the modern right-hand linear fireplace
-    place(0, 2.52, 2.38, -2.42, 0.15, -0.5, 0.12, 1.18, 1.05, 1.1);
-    place(2, 2.86, 1.42, -2.45, -0.06, 1.1, 0.1, 0.86, 1.52, 0.96);
-    place(2, 2.88, 1.5, -0.42, 0.08, 1.85, -0.06, 0.78, 1.42, 0.88);
-    place(3, 2.48, 0.18, -0.25, 0.0, 0.9, 0.0, 1.02, 0.76, 0.92);
-
-    // Overhead cave overhang bridging the back-left corner
-    place(1, -1.95, 3.16, -2.55, 0.14, 0.25, 0.05, 1.45, 0.62, 0.92);
-    place(1, 0.25, 3.24, -2.65, -0.08, -0.35, -0.04, 1.22, 0.55, 0.85);
-    place(3, -2.55, 2.95, -0.95, 0.1, 1.15, -0.1, 1.25, 0.72, 1.05);
+    // Right wall rocks (framing the panoramic window edges cleanly without blocking the view!)
+    place(this.wallGroups.right, 2, 2.92, 1.55, -2.82, -0.05, 1.12, 0.08, 0.72, 1.48, 0.82);
+    place(this.wallGroups.right, 0, 2.86, 2.86, -1.12, 0.10, -0.45, 0.08, 0.75, 0.58, 1.65);
+    place(this.wallGroups.right, 3, 2.88, 0.22, -2.55, 0.0, 0.78, 0.0, 0.72, 0.72, 0.78);
   }
 
   _buildBed() {
@@ -579,77 +773,73 @@ export class BedroomScene {
     };
 
     const oakFrameMat = this._trackMat(new THREE.MeshStandardMaterial({
-      color: 0x3b2a1c,
-      roughness: 0.56,
-      metalness: 0.05,
-      envMapIntensity: 0.6,
+      color: 0x4b3827,
+      roughness: 0.52,
+      metalness: 0.04,
+      envMapIntensity: 0.65,
     }));
     const mattressMat = this._trackMat(new THREE.MeshStandardMaterial({
-      color: 0xbcb3a7,
+      color: 0xcbc5bd,
       map: this.linenTex,
-      roughness: 0.92,
+      roughness: 0.90,
       metalness: 0.0,
-      envMapIntensity: 0.35,
+      envMapIntensity: 0.40,
     }));
     const duvetMat = this._trackMat(new THREE.MeshStandardMaterial({
-      color: 0x4b443c,
+      color: 0x575553,
       map: this.linenTex,
       roughness: 0.94,
       metalness: 0.0,
-      envMapIntensity: 0.35,
+      envMapIntensity: 0.38,
     }));
     const pillowMat = this._trackMat(new THREE.MeshStandardMaterial({
-      color: 0x867b6e,
+      color: 0x999187,
       map: this.linenTex,
-      roughness: 0.9,
+      roughness: 0.90,
       metalness: 0.0,
-      envMapIntensity: 0.35,
+      envMapIntensity: 0.38,
     }));
     const accentMat = this._trackMat(new THREE.MeshStandardMaterial({
-      color: 0x693e28,
-      roughness: 0.9,
+      color: 0x6f4a37,
+      roughness: 0.90,
       metalness: 0.0,
     }));
 
-    // Recessed plinth base for floating Nordic platform effect
-    const plinth = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(1.74, 0.14, 1.98)),
-      this._trackMat(new THREE.MeshStandardMaterial({ color: 0x16100b, roughness: 0.85 })));
+    const plinth = new THREE.Mesh(
+      this._trackGeo(new THREE.BoxGeometry(1.74, 0.14, 1.98)),
+      this._trackMat(new THREE.MeshStandardMaterial({ color: 0x1e1a16, roughness: 0.85 })),
+    );
     plinth.position.set(0, 0.07, 0);
     plinth.castShadow = true;
     plinth.receiveShadow = true;
     bedGroup.add(markBed(plinth));
 
-    // Warm under-bed ambient glow strip
     const underGlow = new THREE.Mesh(
       this._trackGeo(new THREE.BoxGeometry(1.82, 0.02, 2.04)),
-      this._trackMat(new THREE.MeshBasicMaterial({ color: 0xff9b33, transparent: true, opacity: 0.72 })),
+      this._trackMat(new THREE.MeshBasicMaterial({ color: 0xe6cfa8, transparent: true, opacity: 0.48 })),
     );
     underGlow.position.set(0, 0.145, 0);
     this.coveMats.push(underGlow.material);
     bedGroup.add(underGlow);
 
-    // Wide minimalist floating platform deck
     const deck = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(2.06, 0.095, 2.24)), oakFrameMat);
     deck.position.set(0, 0.20, 0);
     deck.castShadow = true;
     deck.receiveShadow = true;
     bedGroup.add(markBed(deck));
 
-    // Low sleek headboard integrated into deck
     const headboard = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(2.06, 0.62, 0.08)), oakFrameMat);
     headboard.position.set(0, 0.56, -1.08);
     headboard.castShadow = true;
     headboard.receiveShadow = true;
     bedGroup.add(markBed(headboard));
 
-    // Double mattress (top surface at y ≈ 0.458)
     const mattress = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(1.78, 0.21, 2.02)), mattressMat);
     mattress.position.set(0, 0.352, -0.02);
     mattress.castShadow = true;
     mattress.receiveShadow = true;
     bedGroup.add(markBed(mattress));
 
-    // Folded soft duvet on lower half (sculpted BoxGeometry for organic fabric droop)
     const duvetGeo = new THREE.BoxGeometry(1.86, 0.11, 1.18, 12, 2, 10);
     const dp = duvetGeo.attributes.position;
     for (let i = 0; i < dp.count; i++) {
@@ -669,7 +859,6 @@ export class BedroomScene {
     duvet.receiveShadow = true;
     bedGroup.add(markBed(duvet));
 
-    // Folded collar sheet trim along top edge of duvet
     const fold = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(1.83, 0.048, 0.22)), mattressMat);
     fold.position.set(0, 0.476, -0.14);
     fold.rotation.x = 0.05;
@@ -677,7 +866,6 @@ export class BedroomScene {
     fold.receiveShadow = true;
     bedGroup.add(markBed(fold));
 
-    // Two wide minimalist pillows
     const makePillow = (w, h, d) => {
       const pGeo = new THREE.BoxGeometry(w, h, d, 8, 4, 6);
       const pp = pGeo.attributes.position;
@@ -702,8 +890,7 @@ export class BedroomScene {
       bedGroup.add(markBed(p));
     });
 
-    // Two small terracotta accent cushions
-    const smallPillowGeo = makePillow(0.42, 0.13, 0.3);
+    const smallPillowGeo = makePillow(0.42, 0.13, 0.30);
     [-0.36, 0.36].forEach((px, idx) => {
       const p = new THREE.Mesh(smallPillowGeo, accentMat);
       p.position.set(px, 0.525, -0.52);
@@ -716,13 +903,13 @@ export class BedroomScene {
     this.group.add(bedGroup);
   }
 
-  _buildNightstandAndCandle() {
+  _buildNightstandAndLamp() {
     const nsGroup = new THREE.Group();
     nsGroup.position.set(-2.55, 0, -2.02);
 
     const stoneMat = this._trackMat(new THREE.MeshStandardMaterial({
-      color: 0x26221e,
-      roughness: 0.76,
+      color: 0x32302d,
+      roughness: 0.74,
       metalness: 0.08,
     }));
     const block = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.48, 0.42, 0.46)), stoneMat);
@@ -731,168 +918,33 @@ export class BedroomScene {
     block.receiveShadow = true;
     nsGroup.add(block);
 
-    // Smoked glass minimalist lantern base
-    const base = new THREE.Mesh(
-      this._trackGeo(new THREE.CylinderGeometry(0.085, 0.095, 0.04, 16)),
-      this._trackMat(new THREE.MeshStandardMaterial({ color: 0x161210, roughness: 0.4, metalness: 0.65 })),
-    );
-    base.position.set(0.04, 0.44, 0.02);
+    // Scandinavian minimalist table lamp (matte black metal base + frosted alabaster glass globe)
+    const metalMat = this._trackMat(new THREE.MeshStandardMaterial({
+      color: 0x16171a,
+      roughness: 0.38,
+      metalness: 0.78,
+    }));
+    const base = new THREE.Mesh(this._trackGeo(new THREE.CylinderGeometry(0.085, 0.098, 0.028, 20)), metalMat);
+    base.position.set(0.04, 0.434, 0.02);
     nsGroup.add(base);
 
-    // Wax pillar candle
-    const candle = new THREE.Mesh(
-      this._trackGeo(new THREE.CylinderGeometry(0.042, 0.044, 0.16, 16)),
-      this._trackMat(new THREE.MeshStandardMaterial({
-        color: 0xdccab0,
-        roughness: 0.75,
-        emissive: 0x4d2808,
-        emissiveIntensity: 0.45,
-      })),
-    );
-    candle.position.set(0.04, 0.54, 0.02);
-    nsGroup.add(candle);
+    const stem = new THREE.Mesh(this._trackGeo(new THREE.CylinderGeometry(0.012, 0.014, 0.22, 12)), metalMat);
+    stem.position.set(0.04, 0.54, 0.02);
+    nsGroup.add(stem);
 
-    // Living candle flame sprites (crossed billboards so visible from all angles)
-    const flameMat = this._trackMat(new THREE.MeshBasicMaterial({
-      map: this.flameTex,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }));
-    const fGeo = this._trackGeo(new THREE.PlaneGeometry(0.085, 0.135));
-    const f1 = new THREE.Mesh(fGeo, flameMat);
-    f1.position.set(0.04, 0.665, 0.02);
-    const f2 = new THREE.Mesh(fGeo, flameMat);
-    f2.position.copy(f1.position);
-    f2.rotation.y = Math.PI / 2;
-    nsGroup.add(f1, f2);
-    this.flames.push({ meshes: [f1, f2], baseScale: 1.0, baseY: 0.665, phase: 0.4 });
+    const globeMat = this._trackMat(new THREE.MeshBasicMaterial({ color: 0xfbe8cf }));
+    this.lampGlowMats.push(globeMat);
+    const globe = new THREE.Mesh(this._trackGeo(new THREE.SphereGeometry(0.092, 20, 16)), globeMat);
+    globe.position.set(0.04, 0.71, 0.02);
+    nsGroup.add(globe);
 
-    // Bedside candle warm point light (NO shadow map!)
-    const candleLight = new THREE.PointLight(0xffb44c, 2.5, 6.2, 1.8);
-    candleLight.position.set(-2.45, 0.78, -1.92);
-    this.group.add(candleLight);
-    this.fireLights.push({ light: candleLight, baseIntensity: 2.5, amp: 0.42, phase: 0.9, speed: 6.4 });
+    // Soft ambient warm-neutral lamp PointLight (NO shadow map, NO fire flicker!)
+    const lampLight = new THREE.PointLight(0xffe1bc, 2.2, 6.8, 1.7);
+    lampLight.position.set(-2.45, 0.85, -1.92);
+    this.group.add(lampLight);
+    this.windowLights.push({ light: lampLight, baseIntensity: 2.2 });
 
     this.group.add(nsGroup);
-  }
-
-  _buildFireplace() {
-    const fpGroup = new THREE.Group();
-    fpGroup.name = 'CaveLinearFireplace';
-    fpGroup.position.set(2.42, 0, -1.42);
-    fpGroup.rotation.y = -Math.PI / 2;
-
-    const stoneMat = this._trackMat(new THREE.MeshStandardMaterial({
-      color: 0x1a1715,
-      roughness: 0.78,
-      metalness: 0.12,
-    }));
-    const metalMat = this._trackMat(new THREE.MeshStandardMaterial({
-      color: 0x0e0c0b,
-      roughness: 0.36,
-      metalness: 0.85,
-    }));
-
-    // Architectural sleek hearth plinth carved flush into the cave rock
-    const hearthBase = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(1.72, 0.32, 0.62)), stoneMat);
-    hearthBase.position.set(0, 0.16, 0);
-    hearthBase.castShadow = true;
-    hearthBase.receiveShadow = true;
-    fpGroup.add(hearthBase);
-
-    // Recessed firebox frame
-    const backBox = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(1.48, 0.66, 0.12)), metalMat);
-    backBox.position.set(0, 0.65, -0.24);
-    fpGroup.add(backBox);
-    const topLintel = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(1.62, 0.12, 0.56)), stoneMat);
-    topLintel.position.set(0, 1.02, -0.02);
-    fpGroup.add(topLintel);
-    [-0.75, 0.75].forEach((sx) => {
-      const cheek = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.12, 0.68, 0.54)), stoneMat);
-      cheek.position.set(sx, 0.65, -0.02);
-      fpGroup.add(cheek);
-    });
-
-    // Glowing ember bed
-    const emberMat = this._trackMat(new THREE.MeshBasicMaterial({ color: 0xff6a14 }));
-    this.emberMats.push(emberMat);
-    const emberBed = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(1.16, 0.04, 0.24)), emberMat);
-    emberBed.position.set(0, 0.34, -0.02);
-    fpGroup.add(emberBed);
-
-    // Volcanic pebbles around embers
-    const pebbleGeo = this._trackGeo(new THREE.DodecahedronGeometry(0.055, 0));
-    const pebbleMat = this._trackMat(new THREE.MeshStandardMaterial({ color: 0x181412, roughness: 0.95 }));
-    const rand = this._seededRand(515);
-    for (let i = 0; i < 16; i++) {
-      const peb = new THREE.Mesh(pebbleGeo, pebbleMat);
-      peb.position.set((rand() - 0.5) * 1.15, 0.36 + rand() * 0.02, (rand() - 0.5) * 0.26);
-      peb.scale.set(0.8 + rand() * 0.8, 0.5 + rand() * 0.4, 0.8 + rand() * 0.7);
-      peb.rotation.set(rand() * 3, rand() * 3, rand() * 3);
-      fpGroup.add(peb);
-    }
-
-    // Multiple warm fire flame cards along the linear burner
-    const flameMat = this._trackMat(new THREE.MeshBasicMaterial({
-      map: this.flameTex,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }));
-    const fGeo = this._trackGeo(new THREE.PlaneGeometry(0.28, 0.42));
-    [-0.44, -0.22, 0.0, 0.22, 0.44].forEach((fx, idx) => {
-      const m1 = new THREE.Mesh(fGeo, flameMat);
-      m1.position.set(fx, 0.51, -0.02 + (rand() - 0.5) * 0.06);
-      const m2 = new THREE.Mesh(fGeo, flameMat);
-      m2.position.copy(m1.position);
-      m2.rotation.y = Math.PI / 2;
-      const sc = 0.78 + (idx === 2 ? 0.38 : rand() * 0.22);
-      m1.scale.set(sc, sc * (0.95 + rand() * 0.35), 1);
-      m2.scale.copy(m1.scale);
-      fpGroup.add(m1, m2);
-      this.flames.push({ meshes: [m1, m2], baseScale: sc, baseY: 0.51, phase: idx * 1.45 });
-    });
-
-    // Subtle rising sparks/embers (28 points)
-    const count = 28;
-    const sparkPos = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      const sx = (rand() - 0.5) * 1.05;
-      const sy = 0.38 + rand() * 0.65;
-      const sz = (rand() - 0.5) * 0.16;
-      sparkPos[i * 3] = sx;
-      sparkPos[i * 3 + 1] = sy;
-      sparkPos[i * 3 + 2] = sz;
-      this.sparkData.push({
-        baseX: sx,
-        baseZ: sz,
-        speed: 0.22 + rand() * 0.35,
-        phase: rand() * Math.PI * 2,
-      });
-    }
-    const sparkGeo = this._trackGeo(new THREE.BufferGeometry());
-    sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
-    const sparkMat = this._trackMat(new THREE.PointsMaterial({
-      color: 0xffb94c,
-      size: 0.032,
-      transparent: true,
-      opacity: 0.78,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }));
-    this.sparks = new THREE.Points(sparkGeo, sparkMat);
-    fpGroup.add(this.sparks);
-
-    // Hearth warm fire PointLight (NO shadow map!)
-    const fireLight = new THREE.PointLight(0xff8a1c, 5.2, 9.2, 1.55);
-    fireLight.position.set(1.85, 0.92, -1.38);
-    this.group.add(fireLight);
-    this.fireLights.push({ light: fireLight, baseIntensity: 5.2, amp: 1.05, phase: 0.0, speed: 5.2 });
-
-    this.group.add(fpGroup);
   }
 
   _buildSideTableAndBowl() {
@@ -906,28 +958,28 @@ export class BedroomScene {
     };
 
     const woodMat = this._trackMat(new THREE.MeshStandardMaterial({
-      color: 0x3b2b1e,
-      roughness: 0.58,
-      metalness: 0.05,
+      color: 0x4b3827,
+      roughness: 0.55,
+      metalness: 0.04,
     }));
-    // Minimalist sculptural Nordic stool/side-table
     const top = new THREE.Mesh(this._trackGeo(new THREE.CylinderGeometry(0.28, 0.26, 0.045, 24)), woodMat);
     top.position.y = 0.52;
     top.castShadow = true;
     top.receiveShadow = true;
     tbl.add(markFood(top));
 
-    const stem = new THREE.Mesh(this._trackGeo(new THREE.CylinderGeometry(0.11, 0.16, 0.5, 20)),
-      this._trackMat(new THREE.MeshStandardMaterial({ color: 0x1d1916, roughness: 0.8 })));
+    const stem = new THREE.Mesh(
+      this._trackGeo(new THREE.CylinderGeometry(0.11, 0.16, 0.5, 20)),
+      this._trackMat(new THREE.MeshStandardMaterial({ color: 0x262422, roughness: 0.78 })),
+    );
     stem.position.y = 0.25;
     stem.castShadow = true;
     stem.receiveShadow = true;
     tbl.add(markFood(stem));
 
-    // Dark ceramic ramen bowl (pulses softly after feeding!)
     this.foodBowlGroup = new THREE.Group();
     this.foodBowlGroup.position.set(0, 0.545, 0);
-    const bowlMat = this._trackMat(new THREE.MeshStandardMaterial({ color: 0x22201f, roughness: 0.42, metalness: 0.15 }));
+    const bowlMat = this._trackMat(new THREE.MeshStandardMaterial({ color: 0x2a2928, roughness: 0.40, metalness: 0.16 }));
     const bowl = new THREE.Mesh(this._trackGeo(new THREE.CylinderGeometry(0.125, 0.072, 0.095, 20)), bowlMat);
     bowl.position.y = 0.048;
     bowl.castShadow = true;
@@ -936,17 +988,16 @@ export class BedroomScene {
     const broth = new THREE.Mesh(
       this._trackGeo(new THREE.CircleGeometry(0.112, 20)),
       this._trackMat(new THREE.MeshStandardMaterial({
-        color: 0xb96a2a,
-        roughness: 0.18,
-        emissive: 0x421805,
-        emissiveIntensity: 0.55,
+        color: 0xb97434,
+        roughness: 0.20,
+        emissive: 0x3b1b06,
+        emissiveIntensity: 0.35,
       })),
     );
     broth.rotation.x = -Math.PI / 2;
     broth.position.y = 0.088;
     this.foodBowlGroup.add(broth);
 
-    // Chopsticks resting on rim
     const stickGeo = this._trackGeo(new THREE.CylinderGeometry(0.004, 0.006, 0.24, 6));
     const stickMat = this._trackMat(new THREE.MeshStandardMaterial({ color: 0x9b7249, roughness: 0.6 }));
     [-0.012, 0.012].forEach((offset) => {
@@ -966,18 +1017,14 @@ export class BedroomScene {
   }
 
   setSleepDimming(isSleeping) {
-    this.targetDimFactor = isSleeping ? 0.56 : 1.0;
+    this.targetDimFactor = isSleeping ? 0.52 : 1.0;
   }
 
-  /**
-   * Clamps a target walk coordinate inside the bedroom floor and outside the bed footprint.
-   */
   clampWalkPoint(x, z) {
     let cx = Math.max(this.bounds.minX, Math.min(this.bounds.maxX, x));
     let cz = Math.max(this.bounds.minZ, Math.min(this.bounds.maxZ, z));
     const b = this.bedObstacle;
     if (cx > b.minX && cx < b.maxX && cz > b.minZ && cz < b.maxZ) {
-      // Push to nearest open edge of the bed
       const dxRight = Math.abs(b.maxX - cx);
       const dzFront = Math.abs(b.maxZ - cz);
       if (dxRight <= dzFront) {
@@ -989,50 +1036,42 @@ export class BedroomScene {
     return { x: cx, z: cz };
   }
 
-  update(elapsed, dt = 0.016) {
+  /**
+   * Updates cutaway visibility for 360° unobstructed orbit, dim lighting, and food bowl feedback.
+   */
+  update(elapsed, dt = 0.016, camera = null) {
     if (!this.group.visible) return;
     const safeDt = Math.min(dt, 0.05);
     this.dimFactor += (this.targetDimFactor - this.dimFactor) * (1 - Math.exp(-3.0 * safeDt));
 
-    // Organic fire flicker
-    for (const f of this.fireLights) {
-      const wave =
-        Math.sin(elapsed * f.speed + f.phase) * 0.55 +
-        Math.sin(elapsed * (f.speed * 2.13) + f.phase * 1.9) * 0.3 +
-        Math.sin(elapsed * (f.speed * 3.7) - f.phase) * 0.15;
-      f.light.intensity = Math.max(0.2, (f.baseIntensity + wave * f.amp) * this.dimFactor);
+    // Smooth cutaway walls/rocks when orbiting around the room (hysteresis prevents flicker!)
+    if (camera) {
+      const cp = camera.position;
+      if (this.wallGroups.back.visible && cp.z < -2.10) this.wallGroups.back.visible = false;
+      else if (!this.wallGroups.back.visible && cp.z > -1.75) this.wallGroups.back.visible = true;
+
+      if (this.wallGroups.left.visible && cp.x < -2.20) this.wallGroups.left.visible = false;
+      else if (!this.wallGroups.left.visible && cp.x > -1.85) this.wallGroups.left.visible = true;
+
+      if (this.wallGroups.right.visible && cp.x > 2.20) this.wallGroups.right.visible = false;
+      else if (!this.wallGroups.right.visible && cp.x < 1.85) this.wallGroups.right.visible = true;
     }
 
-    for (const fl of this.flames) {
-      const wob = Math.sin(elapsed * 7.8 + fl.phase) * 0.09 + Math.sin(elapsed * 13.4 - fl.phase) * 0.05;
-      const sx = fl.baseScale * (1.0 - wob * 0.35);
-      const sy = fl.baseScale * (1.0 + wob * 1.45);
-      for (const m of fl.meshes) {
-        m.scale.set(sx, sy, 1);
-        m.position.y = fl.baseY + wob * 0.028;
-      }
+    for (const wl of this.windowLights) {
+      wl.light.intensity = wl.baseIntensity * this.dimFactor;
     }
-
-    for (const em of this.emberMats) {
-      const pulse = 0.78 + 0.22 * Math.sin(elapsed * 3.4);
-      em.color.setRGB(pulse * this.dimFactor, 0.36 * pulse * this.dimFactor, 0.06 * pulse);
-    }
-
     for (const cm of this.coveMats) {
-      const glow = (0.78 + 0.12 * Math.sin(elapsed * 1.4)) * this.dimFactor;
-      cm.color.setRGB(glow, 0.54 * glow, 0.2 * glow);
+      cm.color.setRGB(0.90 * this.dimFactor, 0.81 * this.dimFactor, 0.69 * this.dimFactor);
     }
-
-    if (this.sparks) {
-      const pos = this.sparks.geometry.attributes.position;
-      for (let i = 0; i < this.sparkData.length; i++) {
-        const sp = this.sparkData[i];
-        let y = pos.getY(i) + sp.speed * safeDt;
-        if (y > 1.06) y = 0.36;
-        const x = sp.baseX + Math.sin(elapsed * 2.1 + sp.phase) * 0.055;
-        pos.setXYZ(i, x, y, sp.baseZ);
-      }
-      pos.needsUpdate = true;
+    for (const lm of this.lampGlowMats) {
+      lm.color.setRGB(0.98 * (0.45 + 0.55 * this.dimFactor), 0.91 * (0.45 + 0.55 * this.dimFactor), 0.81 * (0.45 + 0.55 * this.dimFactor));
+    }
+    if (this.windowViewMat) {
+      const tint = 0.42 + 0.58 * this.dimFactor;
+      this.windowViewMat.color.setRGB(tint, tint, tint * 1.04);
+    }
+    if (this.windowFloorWashMat) {
+      this.windowFloorWashMat.opacity = 0.85 * this.dimFactor;
     }
 
     if (this.foodBowlGroup && this.foodPulseTime > 0) {

@@ -28,6 +28,7 @@
     <canvas id="scene-canvas" aria-label="Palco 3D do avatar"></canvas>
     <div class="vignette" aria-hidden="true"></div>
     <div class="scanline-veil" aria-hidden="true"></div>
+    <div id="glass-ripple" class="glass-ripple" aria-hidden="true"></div>
 
     <!-- Minimal floating top bar -->
     <header class="hud-top">
@@ -49,11 +50,11 @@
         <div class="cam-pills" role="group" aria-label="Ângulo da câmera">
           <button type="button" class="pill-btn is-active" data-camera="full" title="Câmera: Corpo Inteiro">
             <svg class="pill-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5V3h2M14 5V3h-2M2 11v2h2M14 11v2h-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="6" r="1.6" fill="currentColor"/><path d="M5.5 11.5c.3-1.6 1.3-2.5 2.5-2.5s2.2.9 2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-            <span>Corpo Inteiro</span>
+            <span>Corpo</span>
           </button>
           <button type="button" class="pill-btn" data-camera="upper" title="Câmera: Rosto e Tronco">
             <svg class="pill-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="6.2" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 13c.7-2.2 2.4-3.3 4.5-3.3s3.8 1.1 4.5 3.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-            <span>Rosto / Tronco</span>
+            <span>Rosto</span>
           </button>
           <button type="button" class="pill-btn" data-camera="room" hidden title="Câmera: Visão aberta do Quarto">
             <span>Quarto</span>
@@ -162,8 +163,16 @@
                 <span class="switch-text">Ativa</span>
               </button>
             </div>
-            <div style="margin-top:8px;">
-              <button type="button" id="bm-test-btn" class="foot-chip" style="width:100%;">Bater na Tela (Testar)</button>
+            <div class="toggle-group" style="margin-top:8px;">
+              <span class="toggle-label">Falas do Avatar</span>
+              <button type="button" id="dialogs-toggle" class="switch-btn is-on" aria-pressed="true">
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span class="switch-text">Ativas</span>
+              </button>
+            </div>
+            <div style="margin-top:8px;display:flex;gap:6px;">
+              <button type="button" id="bm-test-btn" class="foot-chip" style="flex:1;">Bater na Tela</button>
+              <button type="button" id="life-night-btn" class="foot-chip" style="flex:1;" title="Simular passagem de 8 horas (noite)">Simular +8h</button>
             </div>
             <div style="margin-top:12px;">
               <div class="section-head" style="margin-bottom:6px;">
@@ -190,7 +199,7 @@
       </footer>
     </aside>
 
-    <!-- Bedroom Life Needs HUD (visible in Quarto mode) -->
+    <!-- Bedroom Life Needs HUD (visible in Quarto mode — ultra clean mobile layout) -->
     <section id="life-hud" class="life-hud" hidden aria-label="Status e ações do quarto">
       <div class="life-stats">
         <div class="life-stat">
@@ -208,10 +217,9 @@
       </div>
 
       <div class="life-actions">
-        <button type="button" id="life-feed-btn" class="life-btn">Alimentar</button>
+        <button type="button" id="life-feed-btn" class="life-btn">Comer</button>
         <button type="button" id="life-sleep-btn" class="life-btn">Dormir</button>
-        <button type="button" id="life-talk-btn" class="life-btn">Conversar</button>
-        <button type="button" id="life-night-btn" class="life-btn is-subtle" title="Simular passagem de 8 horas (noite)">+8h</button>
+        <button type="button" id="life-talk-btn" class="life-btn">Falar</button>
       </div>
 
       <div id="life-food-popover" class="life-food-popover" hidden>

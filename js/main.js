@@ -144,6 +144,8 @@ async function boot() {
   let walkTarget = null;
   let walkInPlace = false;
   let walkSpeed = 1.08;
+  let walkBaseScale = 0.82;
+  let walkMoveBlend = 0;
   const R_WALK = 2.45;
   let prevYaw = 0;
   let prevVel = new THREE.Vector3();
@@ -153,7 +155,13 @@ async function boot() {
     if (savedBm !== null) bmIdleEnabled = savedBm === 'true';
   } catch {}
   let lastInteractionAt = performance.now();
-  let knockPlaying = false;
+  let knockPhase = 'none'; // 'none' | 'turn' | 'play'
+  let knockTimer = 0;
+  let knockTurnStartYaw = 0;
+  let knockRipple1Done = false;
+  let knockRipple2Done = false;
+  let camShakeAmp = 0;
+  const camShakeOffset = new THREE.Vector3();
   const resetInactivity = () => { lastInteractionAt = performance.now(); };
   window.addEventListener('pointerdown', resetInactivity, { passive: true });
   window.addEventListener('wheel', resetInactivity, { passive: true });
@@ -176,13 +184,34 @@ async function boot() {
     hairId: avatar.hairOptionId,
   });
 
+  const cancelKnock = () => {
+    knockPhase = 'none';
+    knockTimer = 0;
+    knockRipple1Done = false;
+    knockRipple2Done = false;
+  };
+
+  const startKnockSequence = () => {
+    if (!animMgr || avatar.isSleeping || !animMgr.actions?.has('knock')) return;
+    walkTarget = null;
+    walkInPlace = false;
+    walkMoveBlend = 0;
+    stage.hideWalkMarker();
+    knockPhase = 'turn';
+    knockTimer = 0;
+    knockTurnStartYaw = avatar.root.rotation.y;
+    knockRipple1Done = false;
+    knockRipple2Done = false;
+    ui?.setAnimStatus('Observando...');
+  };
+
   const setAnimState = (mode, statusText) => {
     if (!animMgr) return;
     if (mode === 'walk') {
-      animMgr.play('walk', 0.24);
+      animMgr.play('walk', 0.30);
       ui?.setAnimStatus(statusText || 'Caminhando');
     } else {
-      animMgr.play('idle', 0.28);
+      animMgr.play('idle', 0.30);
       ui?.setAnimStatus(statusText || 'Mixamo Idle ativo');
     }
     const dist = Math.hypot(avatar.root.position.x, avatar.root.position.z);
@@ -194,7 +223,8 @@ async function boot() {
     currentEnv = next;
     walkTarget = null;
     walkInPlace = false;
-    knockPlaying = false;
+    walkMoveBlend = 0;
+    cancelKnock();
     stage.hideWalkMarker();
     resetInactivity();
 
@@ -211,7 +241,7 @@ async function boot() {
       } else {
         avatar.setSleeping(false, stage.bedroom.sleepPose.position, stage.bedroom.bedAnchor);
         avatar.sleepBlend = 0;
-        avatar.root.rotation.set(0, 0.22, 0);
+        avatar.root.rotation.set(0, -0.34, 0);
         avatar.root.position.set(0.45, avatar.currentHeightBoost, -0.35);
         setAnimState('idle', 'No Quarto');
       }
@@ -235,7 +265,8 @@ async function boot() {
     }
     walkTarget = null;
     walkInPlace = false;
-    knockPlaying = false;
+    walkMoveBlend = 0;
+    cancelKnock();
     stage.hideWalkMarker();
     resetInactivity();
 
@@ -253,7 +284,7 @@ async function boot() {
     if (currentEnv === 'bedroom') {
       setSleepState(false);
       avatar.root.position.set(0.45, avatar.currentHeightBoost, -0.35);
-      avatar.root.rotation.set(0, 0.22, 0);
+      avatar.root.rotation.set(0, -0.34, 0);
       stage.followTarget(avatar.root.position);
       ui?.setActiveCameraPill('room');
       camCtrl.goToPreset('room', false, new THREE.Vector3(0, 0, 0));
@@ -261,6 +292,8 @@ async function boot() {
     }
     walkTarget = null;
     walkInPlace = false;
+    walkMoveBlend = 0;
+    cancelKnock();
     stage.hideWalkMarker();
     const dx = -avatar.root.position.x;
     const dz = -avatar.root.position.z;
@@ -286,6 +319,7 @@ async function boot() {
       tx = x * scale;
       tz = z * scale;
     }
+    cancelKnock();
     walkInPlace = false;
     walkTarget = new THREE.Vector3(tx, 0, tz);
     stage.showWalkMarker(tx, tz);
@@ -333,8 +367,9 @@ async function boot() {
     onToggleWalk: () => {
       resetInactivity();
       if (avatar.isSleeping) setSleepState(false);
-      knockPlaying = false;
+      cancelKnock();
       walkTarget = null;
+      walkMoveBlend = 0;
       stage.hideWalkMarker();
       walkInPlace = !walkInPlace;
       setAnimState(walkInPlace ? 'walk' : 'idle', walkInPlace ? 'Caminhada ativa' : 'Mixamo Idle ativo');
@@ -345,13 +380,7 @@ async function boot() {
       resetInactivity();
     },
     onTestKnock: () => {
-      if (!animMgr || currentEnv === 'bedroom') return;
-      walkTarget = null;
-      walkInPlace = false;
-      stage.hideWalkMarker();
-      knockPlaying = true;
-      animMgr.play('knock', 0.25);
-      ui?.setAnimStatus('Batendo na tela...');
+      startKnockSequence();
     },
     onForceUpdate: async () => {
       logUpdate('Limpeza manual de cache');
@@ -381,7 +410,18 @@ async function boot() {
       const snap = life.simulateNight(hrs);
       ui?.updateLifeStats(snap);
     },
+    onToggleDialogsMuted: (muted) => {
+      life.setMuted(muted);
+    },
   });
+  try {
+    const savedMuted = localStorage.getItem('darkavatar_dialogs_muted');
+    if (savedMuted !== null) {
+      life.setMuted(savedMuted === 'true');
+    } else {
+      ui.setDialogsMutedState(Boolean(life.state.muted));
+    }
+  } catch {}
   try {
     const savedStageMode = localStorage.getItem('darkavatar_stage_mode');
     if (savedStageMode === 'fitting') stage.setLightingMode('fitting');
@@ -408,10 +448,11 @@ async function boot() {
     }
   }
   if (walkCfg) {
-    walkSpeed = Number(walkCfg.walkSpeed) || 1.127;
+    walkBaseScale = Number(walkCfg.timeScale) || 0.82;
+    walkSpeed = Number(walkCfg.walkSpeed) || 0.82;
     ui.setProgress(48, 'Carregando animação de caminhada...');
     const walkGltf = await gltfLoader.loadAsync(walkCfg.path);
-    const walkOk = animMgr.registerGLTFClip(walkCfg.id, walkGltf, walkCfg.loop !== false, walkCfg.clipName || null, Number(walkCfg.timeScale) || 1);
+    const walkOk = animMgr.registerGLTFClip(walkCfg.id, walkGltf, walkCfg.loop !== false, walkCfg.clipName || null, walkBaseScale);
     if (!walkOk) {
       console.warn('[DarkAvatar] Failed to register walk clip:', walkCfg.clipName || walkCfg.id);
     }
@@ -422,8 +463,8 @@ async function boot() {
       const knockGltf = await gltfLoader.loadAsync(knockCfg.path);
       animMgr.registerGLTFClip(knockCfg.id, knockGltf, false, knockCfg.clipName || null, Number(knockCfg.timeScale) || 1);
       animMgr.mixer.addEventListener('finished', (e) => {
-        if (knockPlaying && e.action === animMgr.actions.get('knock')) {
-          knockPlaying = false;
+        if (knockPhase === 'play' && e.action === animMgr.actions.get('knock')) {
+          cancelKnock();
           resetInactivity();
           setAnimState('idle', 'Mixamo Idle ativo');
         }
@@ -520,6 +561,7 @@ async function boot() {
       rotationY: Number(avatar.root.rotation.y.toFixed(3)),
       isSleeping: avatar.isSleeping,
       sleepBlend: Number(avatar.sleepBlend.toFixed(3)),
+      knockPhase,
       walkTarget: walkTarget ? [Number(walkTarget.x.toFixed(3)), Number(walkTarget.z.toFixed(3))] : null,
       walkInPlace,
       life: life.getSnapshot(),
@@ -555,10 +597,15 @@ async function boot() {
       },
       toggleSleep: () => setSleepState(!life.state.isSleeping),
       setSleeping: (s) => setSleepState(s),
+      setMuted: (m) => {
+        life.setMuted(m);
+        ui.setDialogsMutedState(m);
+      },
       talk: () => life.talk(currentEnv),
       simulateNight: (hrs = 8) => life.simulateNight(hrs),
       getLastDialog: () => life.lastDialog,
     },
+    triggerKnock: startKnockSequence,
     setMode: (m) => ui.setMode(m),
     setBodyMorph: (k, v) => {
       avatar.setBodyMorph(k, v);
@@ -629,11 +676,15 @@ async function boot() {
       const dist = Math.hypot(dx, dz);
       if (dist <= 0.06) {
         walkTarget = null;
+        walkMoveBlend = 0;
         stage.hideWalkMarker();
         setAnimState('idle', currentEnv === 'bedroom' ? 'No Quarto' : 'Mixamo Idle ativo');
       } else {
         isWalking = true;
-        const step = Math.min(dist, walkSpeed * dt);
+        const decelFactor = dist < 0.45 ? Math.max(0.28, dist / 0.45) : 1.0;
+        walkMoveBlend += (decelFactor - walkMoveBlend) * (1 - Math.exp(-9.0 * dt));
+        const speedMul = Math.max(0.25, walkMoveBlend);
+        const step = Math.min(dist, walkSpeed * speedMul * dt);
         const mx = (dx / dist) * step;
         const mz = (dz / dist) * step;
         avatar.root.position.x += mx;
@@ -654,6 +705,48 @@ async function boot() {
         const away = Math.hypot(avatar.root.position.x, avatar.root.position.z) > 0.35;
         ui.setWalkUIState(true, away);
       }
+    } else if (walkInPlace && !avatar.isSleeping) {
+      walkMoveBlend += (1.0 - walkMoveBlend) * (1 - Math.exp(-7.0 * dt));
+    } else {
+      walkMoveBlend = 0;
+    }
+
+    if (isWalking && animMgr) {
+      animMgr.setTimeScale('walk', walkBaseScale * (0.45 + 0.55 * walkMoveBlend));
+    }
+
+    // Black Mirror knock sequence: calm turn toward camera + brief reading pause -> knock + ripples + subtle shake
+    if (knockPhase === 'turn') {
+      knockTimer += dt;
+      const dxC = camCtrl.camera.position.x - avatar.root.position.x;
+      const dzC = camCtrl.camera.position.z - avatar.root.position.z;
+      const desiredYaw = Math.atan2(dxC, dzC);
+      let diff = desiredYaw - knockTurnStartYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      const tTurn = Math.min(1, knockTimer / 0.33);
+      const ease = tTurn * tTurn * (3 - 2 * tTurn);
+      avatar.root.rotation.y = knockTurnStartYaw + diff * ease;
+
+      if (knockTimer >= 0.45) {
+        knockPhase = 'play';
+        knockTimer = 0;
+        animMgr?.play('knock', 0.28);
+        ui?.setAnimStatus('Batendo na tela...');
+        life.onKnock();
+      }
+    } else if (knockPhase === 'play') {
+      knockTimer += dt;
+      if (knockTimer >= 0.85 && !knockRipple1Done) {
+        knockRipple1Done = true;
+        ui?.triggerGlassRipple();
+        camShakeAmp = 0.022;
+      }
+      if (knockTimer >= 1.35 && !knockRipple2Done) {
+        knockRipple2Done = true;
+        ui?.triggerGlassRipple();
+        camShakeAmp = 0.018;
+      }
     }
 
     const yawVel = (avatar.root.rotation.y - prevYaw) / Math.max(dt, 1e-4);
@@ -668,22 +761,36 @@ async function boot() {
     const accelLocalZ = (isWalking ? 1.8 : 0) + (axW * sy + azW * cy);
 
     // Black Mirror 10s inactivity trigger: only in Provador mode while awake!
-    if (currentEnv === 'closet' && bmIdleEnabled && !knockPlaying && !isWalking && !walkTarget && !avatar.isSleeping && animMgr?.actions?.has('knock')) {
+    if (currentEnv === 'closet' && bmIdleEnabled && knockPhase === 'none' && !isWalking && !walkTarget && !avatar.isSleeping && animMgr?.actions?.has('knock')) {
       if ((now - lastInteractionAt) >= 10000) {
-        knockPlaying = true;
-        animMgr.play('knock', 0.30);
-        ui?.setAnimStatus('Batendo na tela...');
+        startKnockSequence();
       }
     }
 
     animMgr?.update(dt);
     avatar.updateHairDynamics(dt, yawVel, accelLocalX, accelLocalZ, isWalking);
+    avatar.updateHeadLookAt(dt, camCtrl.camera.position, knockPhase === 'none' && !avatar.isSleeping);
     avatar.applySleepPose(dt, elapsed);
     avatar.update(dt);
     camCtrl.update(dt);
-    stage.updateTreadmill(dt, currentEnv === 'closet' && walkInPlace && !walkTarget ? walkSpeed : 0, avatar.root.rotation.y);
-    stage.update(elapsed, dt);
-    stage.render(camCtrl.camera);
+    stage.updateTreadmill(dt, currentEnv === 'closet' && walkInPlace && !walkTarget ? walkSpeed * walkMoveBlend : 0, avatar.root.rotation.y);
+    stage.update(elapsed, dt, camCtrl.camera);
+
+    // Apply transient micro camera shake without drifting OrbitControls
+    if (camShakeAmp > 0.0005) {
+      camShakeOffset.set(
+        Math.sin(elapsed * 58) * camShakeAmp,
+        Math.cos(elapsed * 49) * camShakeAmp * 0.65,
+        0,
+      );
+      camCtrl.camera.position.add(camShakeOffset);
+      stage.render(camCtrl.camera);
+      camCtrl.camera.position.sub(camShakeOffset);
+      camShakeAmp *= Math.exp(-11.5 * dt);
+    } else {
+      camShakeAmp = 0;
+      stage.render(camCtrl.camera);
+    }
   };
   requestAnimationFrame(loop);
 

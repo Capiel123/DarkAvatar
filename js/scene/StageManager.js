@@ -438,20 +438,20 @@ export class StageManager {
 
     if (inRoom) {
       this.scene.environment = this.bedroom.envRT.texture;
-      this.scene.background.setHex(0x0b0806);
-      this.scene.fog.color.setHex(0x0c0806);
-      this.scene.fog.density = 0.052;
-      this.scene.environmentIntensity = this.isSleeping ? 0.65 : 0.92;
+      this.scene.background.setHex(0x13161c);
+      this.scene.fog.color.setHex(0x141820);
+      this.scene.fog.density = 0.028;
+      this.scene.environmentIntensity = this.isSleeping ? 0.62 : 1.04;
       if (this.hemiLight) {
-        this.hemiLight.color.setHex(0xa87a4e);
-        this.hemiLight.groundColor.setHex(0x160e08);
-        this.hemiLight.intensity = this.isSleeping ? 0.28 : 0.44;
+        this.hemiLight.color.setHex(0xc8d6ea);
+        this.hemiLight.groundColor.setHex(0x362d26);
+        this.hemiLight.intensity = this.isSleeping ? 0.38 : 0.85;
       }
       if (this.keyLight) {
-        this.keyLight.color.setHex(0xffd6a3);
-        this.keyLight.intensity = this.isSleeping ? 1.25 : 2.15;
-        this.keyLight.position.set(2.4, 2.8, 2.2);
-        this.keyLight.target.position.set(-0.6, 0.7, -0.8);
+        this.keyLight.color.setHex(0xf4eadc);
+        this.keyLight.intensity = this.isSleeping ? 1.15 : 2.45;
+        this.keyLight.position.set(2.8, 3.0, 2.2);
+        this.keyLight.target.position.set(-0.5, 0.8, -0.8);
         this.keyLight.shadow.camera.left = -3.4;
         this.keyLight.shadow.camera.right = 3.4;
         this.keyLight.shadow.camera.top = 2.8;
@@ -459,7 +459,7 @@ export class StageManager {
         this.keyLight.shadow.camera.updateProjectionMatrix();
         this.keyLight.target.updateMatrixWorld();
       }
-      this.renderer.toneMappingExposure = this.isSleeping ? 0.94 : 1.08;
+      this.renderer.toneMappingExposure = this.isSleeping ? 0.90 : 1.12;
       this.bedroom.setSleepDimming(this.isSleeping);
     } else {
       if (this.keyLight) {
@@ -477,17 +477,17 @@ export class StageManager {
     this.isSleeping = Boolean(isSleeping);
     if (this.environmentMode !== 'bedroom') return;
     this.bedroom.setSleepDimming(this.isSleeping);
-    this.scene.environmentIntensity = this.isSleeping ? 0.65 : 0.92;
-    if (this.hemiLight) this.hemiLight.intensity = this.isSleeping ? 0.28 : 0.44;
-    if (this.keyLight) this.keyLight.intensity = this.isSleeping ? 1.25 : 2.15;
-    this.renderer.toneMappingExposure = this.isSleeping ? 0.94 : 1.08;
+    this.scene.environmentIntensity = this.isSleeping ? 0.62 : 1.04;
+    if (this.hemiLight) this.hemiLight.intensity = this.isSleeping ? 0.38 : 0.85;
+    if (this.keyLight) this.keyLight.intensity = this.isSleeping ? 1.15 : 2.45;
+    this.renderer.toneMappingExposure = this.isSleeping ? 0.90 : 1.12;
   }
 
   getInteractableMeshes() {
     return this.environmentMode === 'bedroom' ? this.bedroom.interactables : [];
   }
 
-  update(elapsed, dt = 0.016) {
+  update(elapsed, dt = 0.016, camera = null) {
     if (this.ringMaterials[0]) {
       this.ringMaterials[0].opacity = 0.23 + 0.06 * Math.sin(elapsed * 0.9);
     }
@@ -499,7 +499,7 @@ export class StageManager {
       this._markerInnerMat.opacity = 0.62 + 0.26 * Math.sin(elapsed * 5.2);
     }
     if (this.environmentMode === 'bedroom') {
-      this.bedroom.update(elapsed, dt);
+      this.bedroom.update(elapsed, dt, camera);
     }
   }
 

@@ -46,13 +46,24 @@ export class AvatarManager {
     // Real-time Hair_* damped spring states
     this.hairBones = [];
     this.hairSprings = new Map();
+    this.currentHairClearanceBias = 0.0;
+    this.targetHairClearanceBias = 0.0;
+
+    // Black Mirror subtle Head/Neck Look-At state
+    this._lookYaw = 0.0;
+    this._lookPitch = 0.0;
+    this._lookHeadPos = new THREE.Vector3();
+    this._lookToCam = new THREE.Vector3();
+    this._lookQuat = new THREE.Quaternion();
+    this._lookAxisY = new THREE.Vector3(0, 1, 0);
+    this._lookAxisX = new THREE.Vector3(1, 0, 0);
 
     // Sleep pose state (smoothly transitions standing <-> supine on bedroom mattress)
     this.isSleeping = false;
     this.sleepBlend = 0.0;
     this.sleepStartYaw = 0.0;
-    this.sleepTargetPos = new THREE.Vector3(-0.94, 0.555, -0.58);
-    this.sleepStandPos = new THREE.Vector3(0.22, 0.0, -1.25);
+    this.sleepTargetPos = new THREE.Vector3(-0.94, 0.558, -0.54);
+    this.sleepStandPos = new THREE.Vector3(0.24, 0.0, -1.25);
     this._qSleepTmp = new THREE.Quaternion();
     this._qBlendTmp = new THREE.Quaternion();
     this._qId = new THREE.Quaternion();
@@ -266,6 +277,7 @@ export class AvatarManager {
   _recomputeBeltTarget() {
     let active = false;
     let maxBoost = 0.0;
+    let maxHairBias = 0.0;
     const culledParts = new Set();
     const culledGarments = new Set();
     for (const eqId of this.equippedIds) {
@@ -275,6 +287,8 @@ export class AvatarManager {
       }
       const boost = Number(meta?.heightBoost) || 0.0;
       if (boost > maxBoost) maxBoost = boost;
+      const hb = Number(meta?.hairClearanceBias) || 0.0;
+      if (hb > maxHairBias) maxHairBias = hb;
       if (Array.isArray(meta?.cullBodyParts)) {
         for (const p of meta.cullBodyParts) culledParts.add(p);
       }
@@ -284,6 +298,7 @@ export class AvatarManager {
     }
     this.targetBeltMorph = active ? 1.0 : 0.0;
     this.targetHeightBoost = maxBoost;
+    this.targetHairClearanceBias = maxHairBias;
 
     // Body Culling: hide covered sub-meshes (e.g. Avatar_Corpo_Pes when socks/footwear equipped)
     if (this.baseGroup) {
@@ -636,6 +651,10 @@ export class AvatarManager {
     const safeDt = Math.min(dt, 0.05);
     if (safeDt <= 1e-4) return;
 
+    // Smoothly transition clearance bias when equipping/removing relaxed tops like Camiseta Reserva
+    this.currentHairClearanceBias += (this.targetHairClearanceBias - this.currentHairClearanceBias) * (1 - Math.exp(-6.0 * safeDt));
+    const hBias = this.currentHairClearanceBias;
+
     const qTmp = new THREE.Quaternion();
     const axisX = new THREE.Vector3(1, 0, 0);
     const axisZ = new THREE.Vector3(0, 0, 1);
@@ -643,23 +662,28 @@ export class AvatarManager {
     for (const { bone, isBack, isSideL, isTip, pitchSign, rollSign } of this.hairBones) {
       const st = this.hairSprings.get(bone.name);
       if (!st) continue;
-      const mult = isTip ? 1.45 : 1.0;
+      const mult = isTip ? 1.38 : 1.0;
 
-      // Positive pitch pushes back-strands BACK (-Z) and side-strands gently FORWARD (+Z)
-      const walkBackBias = isWalking && isBack ? 0.045 * mult : 0.0;
+      // Subtle outward clearance bias so long strands rest OVER relaxed cotton shirt instead of clipping ribs/chest
+      const backClear = isBack ? (0.095 * hBias * (isTip ? 0.55 : 1.0)) : 0.0;
+      const sidePitchClear = !isBack ? (0.085 * hBias * (isTip ? 0.45 : 1.0)) : 0.0;
+      const sideRollClear = !isBack ? (0.068 * hBias * (isTip ? 0.45 : 1.0)) : 0.0;
+
+      const walkBackBias = isWalking && isBack ? 0.042 * mult : 0.0;
       const targetPitch = Math.max(
         0.0,
-        Math.min(0.24 * mult, walkBackBias + accelLocalZ * 0.025 * mult),
+        Math.min(0.32 * mult, backClear + sidePitchClear + walkBackBias + accelLocalZ * 0.022 * mult),
       );
-      const rawRoll = (yawVel * 0.042 + accelLocalX * 0.022) * mult;
+      const rawRoll = (yawVel * 0.036 + accelLocalX * 0.018) * mult;
       const targetRoll = isBack
         ? Math.max(-0.18, Math.min(0.18, rawRoll))
         : isSideL
-          ? Math.max(0.0, Math.min(0.16, rawRoll + 0.02))
-          : Math.max(-0.16, Math.min(0.0, rawRoll - 0.02));
+          ? Math.max(0.0, Math.min(0.22, rawRoll + 0.02 + sideRollClear))
+          : Math.max(-0.22, Math.min(0.0, rawRoll - 0.02 - sideRollClear));
 
-      const stiff = isTip ? 52 : 76;
-      const damp = isTip ? 8.5 : 11.0;
+      // Calibrated heavier damping for realistic 2A/2B hair weight (blender-animation-principles-joao §5)
+      const stiff = isTip ? 42 : 62;
+      const damp = isTip ? 10.5 : 13.5;
       st.vp += ((targetPitch - st.pitch) * stiff - st.vp * damp) * safeDt;
       st.vr += ((targetRoll - st.roll) * stiff - st.vr * damp) * safeDt;
       st.pitch += st.vp * safeDt;
@@ -667,20 +691,73 @@ export class AvatarManager {
 
       // Strict anti-collision clamps!
       if (isBack) {
-        st.pitch = Math.max(0.0, Math.min(0.28, st.pitch));
+        st.pitch = Math.max(0.0, Math.min(0.32, st.pitch));
         st.roll = Math.max(-0.22, Math.min(0.22, st.roll));
       } else {
-        st.pitch = Math.max(0.0, Math.min(0.16, st.pitch));
-        st.roll = isSideL ? Math.max(0.0, Math.min(0.18, st.roll)) : Math.max(-0.18, Math.min(0.0, st.roll));
+        st.pitch = Math.max(0.0, Math.min(0.22, st.pitch));
+        st.roll = isSideL ? Math.max(0.0, Math.min(0.22, st.roll)) : Math.max(-0.22, Math.min(0.0, st.roll));
       }
 
       if (Math.abs(st.pitch) > 1e-4 || Math.abs(st.roll) > 1e-4) {
-        qTmp.setFromAxisAngle(axisX, pitchSign * (isBack ? st.pitch : st.pitch * 0.55));
+        qTmp.setFromAxisAngle(axisX, pitchSign * (isBack ? st.pitch : st.pitch * 0.65));
         bone.quaternion.multiply(qTmp);
         qTmp.setFromAxisAngle(axisZ, rollSign * st.roll);
         bone.quaternion.multiply(qTmp);
       }
     }
+  }
+
+  /**
+   * Subtle Black Mirror reactive Head + Neck Look-At toward the camera.
+   * Split 35% Neck / 65% Head, clamped ±26° yaw & ±13° pitch, returns calmly to forward when camera orbits behind.
+   */
+  updateHeadLookAt(dt, cameraPos, active = true) {
+    const neck = this._findMasterBone('mixamorig:Neck');
+    const head = this._findMasterBone('mixamorig:Head');
+    if (!head || !cameraPos) return;
+
+    const safeDt = Math.min(dt, 0.05);
+    let targetYaw = 0.0;
+    let targetPitch = 0.0;
+
+    if (active && !this.isSleeping && this.sleepBlend <= 0.02) {
+      head.getWorldPosition(this._lookHeadPos);
+      this._lookToCam.subVectors(cameraPos, this._lookHeadPos);
+      const distXZ = Math.hypot(this._lookToCam.x, this._lookToCam.z);
+      if (distXZ > 0.25) {
+        const camWorldYaw = Math.atan2(this._lookToCam.x, this._lookToCam.z);
+        let relYaw = camWorldYaw - this.root.rotation.y;
+        while (relYaw > Math.PI) relYaw -= Math.PI * 2;
+        while (relYaw < -Math.PI) relYaw += Math.PI * 2;
+
+        // If camera is behind avatar (> 105°), drift eyes calmly back forward
+        if (Math.abs(relYaw) < 1.83) {
+          const maxYaw = THREE.MathUtils.degToRad(26);
+          const maxPitch = THREE.MathUtils.degToRad(13);
+          const rawPitch = Math.atan2(this._lookToCam.y, distXZ);
+          targetYaw = THREE.MathUtils.clamp(relYaw, -maxYaw, maxYaw);
+          // Positive X pitch in Mixamo looks slightly down; invert so looking up at high camera pitches chin up
+          targetPitch = THREE.MathUtils.clamp(-rawPitch, -maxPitch, maxPitch);
+        }
+      }
+    }
+
+    const alpha = 1 - Math.exp(-4.0 * safeDt);
+    this._lookYaw += (targetYaw - this._lookYaw) * alpha;
+    this._lookPitch += (targetPitch - this._lookPitch) * alpha;
+
+    if (Math.abs(this._lookYaw) < 1e-4 && Math.abs(this._lookPitch) < 1e-4) return;
+
+    if (neck) {
+      this._lookQuat.setFromAxisAngle(this._lookAxisY, this._lookYaw * 0.35);
+      neck.quaternion.multiply(this._lookQuat);
+      this._lookQuat.setFromAxisAngle(this._lookAxisX, this._lookPitch * 0.30);
+      neck.quaternion.multiply(this._lookQuat);
+    }
+    this._lookQuat.setFromAxisAngle(this._lookAxisY, this._lookYaw * 0.65);
+    head.quaternion.multiply(this._lookQuat);
+    this._lookQuat.setFromAxisAngle(this._lookAxisX, this._lookPitch * 0.70);
+    head.quaternion.multiply(this._lookQuat);
   }
 
   setSleeping(sleeping, sleepPos = null, standPos = null) {
