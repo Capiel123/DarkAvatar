@@ -78,6 +78,19 @@ export class CameraController {
     }
   }
 
+  setEnvironmentBounds(env) {
+    if (env === 'bedroom') {
+      this.controls.minDistance = 0.72;
+      this.controls.maxDistance = 6.4;
+      this.controls.maxPolarAngle = Math.PI * 0.49;
+    } else {
+      this.controls.minDistance = 0.65;
+      this.controls.maxDistance = 4.4;
+      this.controls.maxPolarAngle = Math.PI * 0.515;
+    }
+    this.controls.update();
+  }
+
   resize(width, height) {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();

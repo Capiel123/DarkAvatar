@@ -8,6 +8,7 @@ import { AvatarManager } from './avatar/AvatarManager.js';
 import { AnimationManager } from './avatar/AnimationManager.js';
 import { ThumbnailRenderer } from './closet/ThumbnailRenderer.js';
 import { UIController } from './ui/UIController.js';
+import { AvatarLifeManager } from './life/AvatarLifeManager.js';
 
 const UPDATE_LOG_KEY = 'darkavatar_update_log';
 
@@ -162,6 +163,19 @@ async function boot() {
     ui?.updateBeltStatus(beltMorph);
   });
 
+  let currentEnv = 'closet';
+
+  const life = new AvatarLifeManager({
+    onChange: (snap) => ui?.updateLifeStats(snap),
+    onDialog: (text, moodTag, ttlMs) => ui?.showDialog(text, moodTag, ttlMs),
+  });
+
+  const getOutfitSummary = () => ({
+    equippedIds: Array.from(avatar.equippedIds),
+    itemsConfig: config.items || [],
+    hairId: avatar.hairOptionId,
+  });
+
   const setAnimState = (mode, statusText) => {
     if (!animMgr) return;
     if (mode === 'walk') {
@@ -175,7 +189,76 @@ async function boot() {
     ui?.setWalkUIState(mode === 'walk', dist > 0.35);
   };
 
+  const applyEnvironment = (env) => {
+    const next = env === 'bedroom' ? 'bedroom' : 'closet';
+    currentEnv = next;
+    walkTarget = null;
+    walkInPlace = false;
+    knockPlaying = false;
+    stage.hideWalkMarker();
+    resetInactivity();
+
+    ui?.setActiveEnvironment(next);
+    stage.setEnvironment(next, life.state.isSleeping);
+    camCtrl.setEnvironmentBounds(next);
+
+    if (next === 'bedroom') {
+      ui?.setActiveCameraPill('room');
+      camCtrl.goToPreset('room', false, new THREE.Vector3(0, 0, 0));
+      if (life.state.isSleeping) {
+        avatar.setSleeping(true, stage.bedroom.sleepPose.position, stage.bedroom.bedAnchor);
+        setAnimState('idle', 'Dormindo');
+      } else {
+        avatar.setSleeping(false, stage.bedroom.sleepPose.position, stage.bedroom.bedAnchor);
+        avatar.sleepBlend = 0;
+        avatar.root.rotation.set(0, 0.22, 0);
+        avatar.root.position.set(0.45, avatar.currentHeightBoost, -0.35);
+        setAnimState('idle', 'No Quarto');
+      }
+      stage.followTarget(avatar.root.position);
+    } else {
+      avatar.setSleeping(false);
+      avatar.sleepBlend = 0;
+      avatar.root.rotation.set(0, 0, 0);
+      avatar.root.position.set(0, avatar.currentHeightBoost, 0);
+      stage.followTarget(avatar.root.position);
+      ui?.setActiveCameraPill('full');
+      camCtrl.goToPreset('full', false, avatar.root.position);
+      setAnimState('idle', 'Mixamo Idle ativo');
+    }
+  };
+
+  const setSleepState = (sleeping) => {
+    const next = Boolean(sleeping);
+    if (next && currentEnv !== 'bedroom') {
+      applyEnvironment('bedroom');
+    }
+    walkTarget = null;
+    walkInPlace = false;
+    knockPlaying = false;
+    stage.hideWalkMarker();
+    resetInactivity();
+
+    life.setSleeping(next);
+    stage.setSleepDimming(next);
+    avatar.setSleeping(next, stage.bedroom.sleepPose.position, stage.bedroom.bedAnchor);
+    setAnimState('idle', next ? 'Dormindo' : 'No Quarto');
+    if (next) {
+      ui?.setActiveCameraPill('room');
+      camCtrl.goToPreset('room', false, new THREE.Vector3(0, 0, 0));
+    }
+  };
+
   const recenterAvatar = () => {
+    if (currentEnv === 'bedroom') {
+      setSleepState(false);
+      avatar.root.position.set(0.45, avatar.currentHeightBoost, -0.35);
+      avatar.root.rotation.set(0, 0.22, 0);
+      stage.followTarget(avatar.root.position);
+      ui?.setActiveCameraPill('room');
+      camCtrl.goToPreset('room', false, new THREE.Vector3(0, 0, 0));
+      return;
+    }
     walkTarget = null;
     walkInPlace = false;
     stage.hideWalkMarker();
@@ -190,10 +273,19 @@ async function boot() {
   };
 
   const walkTo = (x, z) => {
-    const r = Math.hypot(x, z);
-    const scale = r > R_WALK ? R_WALK / r : 1;
-    const tx = x * scale;
-    const tz = z * scale;
+    let tx;
+    let tz;
+    if (currentEnv === 'bedroom') {
+      if (avatar.isSleeping) setSleepState(false);
+      const c = stage.bedroom.clampWalkPoint(x, z);
+      tx = c.x;
+      tz = c.z;
+    } else {
+      const r = Math.hypot(x, z);
+      const scale = r > R_WALK ? R_WALK / r : 1;
+      tx = x * scale;
+      tz = z * scale;
+    }
     walkInPlace = false;
     walkTarget = new THREE.Vector3(tx, 0, tz);
     stage.showWalkMarker(tx, tz);
@@ -202,10 +294,11 @@ async function boot() {
   };
 
   ui = new UIController(config, {
-    onSelectCamera: (id) => camCtrl.goToPreset(id, false, avatar.root.position),
+    onSelectCamera: (id) => camCtrl.goToPreset(id, false, id === 'room' ? new THREE.Vector3(0, 0, 0) : avatar.root.position),
     onToggleItem: async (id) => {
-      await avatar.toggleItem(id);
+      const equippedNow = await avatar.toggleItem(id);
       ui.syncEquipped(avatar.equippedIds);
+      life.onItemToggled(id, equippedNow, getOutfitSummary());
     },
     onSetAttachment: async (id, patch) => {
       await avatar.setItemAttachment(id, patch);
@@ -219,9 +312,11 @@ async function boot() {
       ui.setActiveHair(avatar.hairOptionId);
       ui.setBeardState(avatar.beardEnabled);
       ui.updateBeltStatus(avatar.currentBeltMorph);
+      life.syncOutfitState(getOutfitSummary(), false);
     },
     onSelectHair: async (hairId) => {
       await avatar.setHairOption(hairId);
+      life.onHairChanged(hairId);
     },
     onToggleBeard: (isOn) => {
       avatar.setBeardEnabled(isOn);
@@ -237,6 +332,7 @@ async function boot() {
     },
     onToggleWalk: () => {
       resetInactivity();
+      if (avatar.isSleeping) setSleepState(false);
       knockPlaying = false;
       walkTarget = null;
       stage.hideWalkMarker();
@@ -249,7 +345,7 @@ async function boot() {
       resetInactivity();
     },
     onTestKnock: () => {
-      if (!animMgr) return;
+      if (!animMgr || currentEnv === 'bedroom') return;
       walkTarget = null;
       walkInPlace = false;
       stage.hideWalkMarker();
@@ -273,6 +369,17 @@ async function boot() {
     },
     onToggleStageMode: (mode) => {
       stage.setLightingMode(mode);
+    },
+    onSelectEnvironment: (env) => applyEnvironment(env),
+    onFeed: (mealId) => {
+      life.feed(mealId);
+      stage.bedroom?.triggerFoodPulse();
+    },
+    onToggleSleep: () => setSleepState(!life.state.isSleeping),
+    onTalk: () => life.talk(currentEnv),
+    onSimulateNight: (hrs) => {
+      const snap = life.simulateNight(hrs);
+      ui?.updateLifeStats(snap);
     },
   });
   try {
@@ -335,6 +442,10 @@ async function boot() {
   ui.syncEquipped(avatar.equippedIds);
   ui.updateBeltStatus(avatar.currentBeltMorph);
 
+  // Initialize persistent Pou-style life stats & welcome dialog
+  life.boot(getOutfitSummary(), currentEnv);
+  setInterval(() => life.tick(1), 1000);
+
   ui.setProgress(96, 'Preparando miniaturas 3D...');
 
   const onResize = () => {
@@ -346,7 +457,7 @@ async function boot() {
   window.addEventListener('resize', onResize);
   onResize();
 
-  // Click/tap-to-walk on the floor plane (ignores OrbitControls drags!)
+  // Click/tap-to-walk on the floor plane (ignores OrbitControls drags!) + bedroom interactables
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -368,6 +479,25 @@ async function boot() {
     ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(ndc, camCtrl.camera);
+
+    // Check bedroom interactables first (bed -> sleep/wake, food bowl -> eat ramen!)
+    const interactables = stage.getInteractableMeshes();
+    if (interactables.length) {
+      const hits = raycaster.intersectObjects(interactables, false);
+      if (hits.length) {
+        const kind = hits[0].object?.userData?.interactable;
+        if (kind === 'bed') {
+          setSleepState(!life.state.isSleeping);
+          return;
+        }
+        if (kind === 'food') {
+          life.feed('ramen');
+          stage.bedroom?.triggerFoodPulse();
+          return;
+        }
+      }
+    }
+
     if (raycaster.ray.intersectPlane(floorPlane, hitPoint)) {
       const distToSelf = Math.hypot(hitPoint.x - avatar.root.position.x, hitPoint.z - avatar.root.position.z);
       if (distToSelf > 0.14 && hitPoint.length() <= 4.2) {
@@ -383,11 +513,17 @@ async function boot() {
     config,
     getState: () => ({
       mode: ui.activeMode,
+      environment: currentEnv,
       activeCategory: ui.activeCategoryId,
       position: avatar.root.position.toArray().map((n) => Number(n.toFixed(3))),
+      rotationX: Number(avatar.root.rotation.x.toFixed(3)),
       rotationY: Number(avatar.root.rotation.y.toFixed(3)),
+      isSleeping: avatar.isSleeping,
+      sleepBlend: Number(avatar.sleepBlend.toFixed(3)),
       walkTarget: walkTarget ? [Number(walkTarget.x.toFixed(3)), Number(walkTarget.z.toFixed(3))] : null,
       walkInPlace,
+      life: life.getSnapshot(),
+      lastDialog: life.lastDialog,
       avatar: avatar.getDebugInfo(),
       animation: animMgr ? animMgr.getDebugInfo() : null,
       thumbnails: Array.from(ui.thumbUrls.keys()),
@@ -404,6 +540,25 @@ async function boot() {
         textures: stage.renderer.info.memory.textures,
       },
     }),
+    setEnvironment: (env) => applyEnvironment(env),
+    setStageMode: (mode) => {
+      ui.stageMode = mode === 'fitting' ? 'fitting' : 'dark';
+      ui.setStageModeLabel(ui.stageMode);
+      stage.setLightingMode(ui.stageMode);
+    },
+    life: {
+      getState: () => life.getSnapshot(),
+      feed: (mealId) => {
+        const resMeal = life.feed(mealId);
+        stage.bedroom?.triggerFoodPulse();
+        return resMeal;
+      },
+      toggleSleep: () => setSleepState(!life.state.isSleeping),
+      setSleeping: (s) => setSleepState(s),
+      talk: () => life.talk(currentEnv),
+      simulateNight: (hrs = 8) => life.simulateNight(hrs),
+      getLastDialog: () => life.lastDialog,
+    },
     setMode: (m) => ui.setMode(m),
     setBodyMorph: (k, v) => {
       avatar.setBodyMorph(k, v);
@@ -425,10 +580,12 @@ async function boot() {
     setHair: async (id) => {
       ui.setActiveHair(id);
       await avatar.setHairOption(id);
+      life.onHairChanged(id);
     },
     toggleItem: async (id) => {
       const resToggle = await avatar.toggleItem(id);
       ui.syncEquipped(avatar.equippedIds);
+      life.onItemToggled(id, resToggle, getOutfitSummary());
       return resToggle;
     },
     walkTo,
@@ -441,7 +598,14 @@ async function boot() {
     recenter: recenterAvatar,
     setCamera: (id, instant = false) => {
       ui.setActiveCameraPill(id);
-      camCtrl.goToPreset(id, instant, avatar.root.position);
+      camCtrl.goToPreset(id, instant, id === 'room' ? new THREE.Vector3(0, 0, 0) : avatar.root.position);
+    },
+    setCameraRaw: (pos, target) => {
+      camCtrl._goalPos = null;
+      camCtrl._goalTarget = null;
+      camCtrl.camera.position.set(...pos);
+      camCtrl.controls.target.set(...target);
+      camCtrl.controls.update();
     },
   };
   window.__DARKAVATAR_APP__ = debugHandle;
@@ -459,14 +623,14 @@ async function boot() {
     curVel.set(0, 0, 0);
     let isWalking = walkInPlace;
 
-    if (walkTarget) {
+    if (walkTarget && !avatar.isSleeping) {
       const dx = walkTarget.x - avatar.root.position.x;
       const dz = walkTarget.z - avatar.root.position.z;
       const dist = Math.hypot(dx, dz);
       if (dist <= 0.06) {
         walkTarget = null;
         stage.hideWalkMarker();
-        setAnimState('idle');
+        setAnimState('idle', currentEnv === 'bedroom' ? 'No Quarto' : 'Mixamo Idle ativo');
       } else {
         isWalking = true;
         const step = Math.min(dist, walkSpeed * dt);
@@ -483,7 +647,9 @@ async function boot() {
         while (diff < -Math.PI) diff += Math.PI * 2;
         avatar.root.rotation.y += diff * (1 - Math.exp(-8.5 * dt));
 
-        camCtrl.followDelta(mx, mz);
+        if (currentEnv !== 'bedroom') {
+          camCtrl.followDelta(mx, mz);
+        }
         stage.followTarget(avatar.root.position);
         const away = Math.hypot(avatar.root.position.x, avatar.root.position.z) > 0.35;
         ui.setWalkUIState(true, away);
@@ -501,8 +667,8 @@ async function boot() {
     const accelLocalX = axW * cy - azW * sy;
     const accelLocalZ = (isWalking ? 1.8 : 0) + (axW * sy + azW * cy);
 
-    // Black Mirror 10s inactivity trigger: knock on glass when left idle!
-    if (bmIdleEnabled && !knockPlaying && !isWalking && !walkTarget && animMgr?.actions?.has('knock')) {
+    // Black Mirror 10s inactivity trigger: only in Provador mode while awake!
+    if (currentEnv === 'closet' && bmIdleEnabled && !knockPlaying && !isWalking && !walkTarget && !avatar.isSleeping && animMgr?.actions?.has('knock')) {
       if ((now - lastInteractionAt) >= 10000) {
         knockPlaying = true;
         animMgr.play('knock', 0.30);
@@ -512,10 +678,11 @@ async function boot() {
 
     animMgr?.update(dt);
     avatar.updateHairDynamics(dt, yawVel, accelLocalX, accelLocalZ, isWalking);
+    avatar.applySleepPose(dt, elapsed);
     avatar.update(dt);
     camCtrl.update(dt);
-    stage.updateTreadmill(dt, walkInPlace && !walkTarget ? walkSpeed : 0, avatar.root.rotation.y);
-    stage.update(elapsed);
+    stage.updateTreadmill(dt, currentEnv === 'closet' && walkInPlace && !walkTarget ? walkSpeed : 0, avatar.root.rotation.y);
+    stage.update(elapsed, dt);
     stage.render(camCtrl.camera);
   };
   requestAnimationFrame(loop);

@@ -1,15 +1,19 @@
 import * as THREE from 'three';
+import { BedroomScene } from './BedroomScene.js';
 
 /**
- * Dark Gothic / Black Mirror virtual containment stage matching Blender EEVEE studio contrast.
+ * Dark Gothic / Black Mirror virtual containment stage + modular Nordic cave bedroom.
  * Performance-locked for smooth 60 FPS mobile rendering:
  * - pixelRatio capped at Math.min(devicePixelRatio, 2)
  * - EXACTLY 1 DirectionalLight with 1024x1024 PCFShadowMap (mirrors Blender Luz_Key)
- * - Lightweight HemisphereLight + custom procedural Dark Gothic studio HDRI via PMREMGenerator
+ * - Lightweight HemisphereLight + custom procedural HDRI via PMREMGenerator
  */
 export class StageManager {
   constructor(canvas) {
     this.canvas = canvas;
+    this.lightingMode = 'dark';
+    this.environmentMode = 'closet';
+    this.isSleeping = false;
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -36,6 +40,10 @@ export class StageManager {
 
     this._setupLights();
     this._setupStage();
+
+    // Modular Nordic minimalist cave bedroom (hidden until user enters Quarto mode)
+    this.bedroom = new BedroomScene(this.renderer);
+    this.scene.add(this.bedroom.group);
   }
 
   _buildDarkStudioEnv() {
@@ -381,7 +389,10 @@ export class StageManager {
   }
 
   setLightingMode(mode) {
-    const isFitting = mode === 'fitting';
+    this.lightingMode = mode === 'fitting' ? 'fitting' : 'dark';
+    if (this.environmentMode === 'bedroom') return;
+    const isFitting = this.lightingMode === 'fitting';
+    this.scene.environment = this.envRT.texture;
     if (isFitting) {
       this.scene.background.setHex(0x2c3038);
       this.scene.fog.color.setHex(0x2c3038);
@@ -417,7 +428,66 @@ export class StageManager {
     }
   }
 
-  update(elapsed) {
+  setEnvironment(env, isSleeping = false) {
+    this.environmentMode = env === 'bedroom' ? 'bedroom' : 'closet';
+    this.isSleeping = Boolean(isSleeping);
+    const inRoom = this.environmentMode === 'bedroom';
+
+    this.stageGroup.visible = !inRoom;
+    this.bedroom.group.visible = inRoom;
+
+    if (inRoom) {
+      this.scene.environment = this.bedroom.envRT.texture;
+      this.scene.background.setHex(0x0b0806);
+      this.scene.fog.color.setHex(0x0c0806);
+      this.scene.fog.density = 0.052;
+      this.scene.environmentIntensity = this.isSleeping ? 0.65 : 0.92;
+      if (this.hemiLight) {
+        this.hemiLight.color.setHex(0xa87a4e);
+        this.hemiLight.groundColor.setHex(0x160e08);
+        this.hemiLight.intensity = this.isSleeping ? 0.28 : 0.44;
+      }
+      if (this.keyLight) {
+        this.keyLight.color.setHex(0xffd6a3);
+        this.keyLight.intensity = this.isSleeping ? 1.25 : 2.15;
+        this.keyLight.position.set(2.4, 2.8, 2.2);
+        this.keyLight.target.position.set(-0.6, 0.7, -0.8);
+        this.keyLight.shadow.camera.left = -3.4;
+        this.keyLight.shadow.camera.right = 3.4;
+        this.keyLight.shadow.camera.top = 2.8;
+        this.keyLight.shadow.camera.bottom = -2.8;
+        this.keyLight.shadow.camera.updateProjectionMatrix();
+        this.keyLight.target.updateMatrixWorld();
+      }
+      this.renderer.toneMappingExposure = this.isSleeping ? 0.94 : 1.08;
+      this.bedroom.setSleepDimming(this.isSleeping);
+    } else {
+      if (this.keyLight) {
+        this.keyLight.shadow.camera.left = -1.25;
+        this.keyLight.shadow.camera.right = 1.25;
+        this.keyLight.shadow.camera.top = 2.25;
+        this.keyLight.shadow.camera.bottom = -0.35;
+        this.keyLight.shadow.camera.updateProjectionMatrix();
+      }
+      this.setLightingMode(this.lightingMode);
+    }
+  }
+
+  setSleepDimming(isSleeping) {
+    this.isSleeping = Boolean(isSleeping);
+    if (this.environmentMode !== 'bedroom') return;
+    this.bedroom.setSleepDimming(this.isSleeping);
+    this.scene.environmentIntensity = this.isSleeping ? 0.65 : 0.92;
+    if (this.hemiLight) this.hemiLight.intensity = this.isSleeping ? 0.28 : 0.44;
+    if (this.keyLight) this.keyLight.intensity = this.isSleeping ? 1.25 : 2.15;
+    this.renderer.toneMappingExposure = this.isSleeping ? 0.94 : 1.08;
+  }
+
+  getInteractableMeshes() {
+    return this.environmentMode === 'bedroom' ? this.bedroom.interactables : [];
+  }
+
+  update(elapsed, dt = 0.016) {
     if (this.ringMaterials[0]) {
       this.ringMaterials[0].opacity = 0.23 + 0.06 * Math.sin(elapsed * 0.9);
     }
@@ -428,6 +498,9 @@ export class StageManager {
       this._markerOuterMat.opacity = 0.56 - 0.30 * pulse;
       this._markerInnerMat.opacity = 0.62 + 0.26 * Math.sin(elapsed * 5.2);
     }
+    if (this.environmentMode === 'bedroom') {
+      this.bedroom.update(elapsed, dt);
+    }
   }
 
   render(camera) {
@@ -436,6 +509,7 @@ export class StageManager {
 
   dispose() {
     this.envRT?.dispose();
+    this.bedroom?.dispose();
     this.renderer.dispose();
   }
 }

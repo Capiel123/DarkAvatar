@@ -24,6 +24,11 @@ export class UIController {
     onTestKnock,
     onForceUpdate,
     onToggleStageMode,
+    onSelectEnvironment,
+    onFeed,
+    onToggleSleep,
+    onTalk,
+    onSimulateNight,
   }) {
     this.config = config;
     this.onSelectCamera = onSelectCamera;
@@ -43,6 +48,11 @@ export class UIController {
     this.onTestKnock = onTestKnock;
     this.onForceUpdate = onForceUpdate;
     this.onToggleStageMode = onToggleStageMode;
+    this.onSelectEnvironment = onSelectEnvironment;
+    this.onFeed = onFeed;
+    this.onToggleSleep = onToggleSleep;
+    this.onTalk = onTalk;
+    this.onSimulateNight = onSimulateNight;
 
     this.panelEl = document.getElementById('editor-panel');
     this.modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
@@ -62,6 +72,26 @@ export class UIController {
     this.forceUpdateBtnEl = document.getElementById('force-update-btn');
     this.updateLogBoxEl = document.getElementById('update-log-box');
     this.stageModeBtnEl = document.getElementById('stage-mode-btn');
+    this.roomCamBtnEl = document.querySelector('[data-camera="room"]');
+    this.envBtns = Array.from(document.querySelectorAll('[data-env]'));
+    this.lifeHudEl = document.getElementById('life-hud');
+    this.lifeHungerValEl = document.getElementById('life-hunger-val');
+    this.lifeHungerBarEl = document.getElementById('life-hunger-bar');
+    this.lifeEnergyValEl = document.getElementById('life-energy-val');
+    this.lifeEnergyBarEl = document.getElementById('life-energy-bar');
+    this.lifeMoodValEl = document.getElementById('life-mood-val');
+    this.lifeMoodBarEl = document.getElementById('life-mood-bar');
+    this.lifeFeedBtnEl = document.getElementById('life-feed-btn');
+    this.lifeSleepBtnEl = document.getElementById('life-sleep-btn');
+    this.lifeTalkBtnEl = document.getElementById('life-talk-btn');
+    this.lifeNightBtnEl = document.getElementById('life-night-btn');
+    this.lifeFoodPopoverEl = document.getElementById('life-food-popover');
+    this.dialogEl = document.getElementById('avatar-dialog');
+    this.dialogMoodEl = document.getElementById('dialog-mood-tag');
+    this.dialogTextEl = document.getElementById('dialog-text');
+    this.dialogCloseBtnEl = document.getElementById('dialog-close-btn');
+    this._dialogFadeTimer = null;
+    this._dialogHideTimer = null;
     this.slidersEl = document.getElementById('morph-sliders');
     this.resetBodyBtnEl = document.getElementById('reset-body-btn');
     this.drawerHandleEl = document.getElementById('mobile-drawer-handle');
@@ -287,6 +317,39 @@ export class UIController {
       if (this.outfitNameInputEl) this.outfitNameInputEl.value = '';
       this._persistSavedOutfits();
       this._renderOutfitsList();
+    });
+
+    // Environment switcher (Provador | Quarto)
+    this.envBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const env = btn.dataset.env === 'bedroom' ? 'bedroom' : 'closet';
+        this.setActiveEnvironment(env);
+        this.onSelectEnvironment?.(env);
+      });
+    });
+
+    // Life HUD actions
+    this.lifeFeedBtnEl?.addEventListener('click', () => {
+      if (!this.lifeFoodPopoverEl) return;
+      this.lifeFoodPopoverEl.hidden = !this.lifeFoodPopoverEl.hidden;
+    });
+    document.querySelectorAll('[data-meal]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.lifeFoodPopoverEl) this.lifeFoodPopoverEl.hidden = true;
+        this.onFeed?.(btn.dataset.meal);
+      });
+    });
+    this.lifeSleepBtnEl?.addEventListener('click', () => {
+      this.onToggleSleep?.();
+    });
+    this.lifeTalkBtnEl?.addEventListener('click', () => {
+      this.onTalk?.();
+    });
+    this.lifeNightBtnEl?.addEventListener('click', () => {
+      this.onSimulateNight?.(8);
+    });
+    this.dialogCloseBtnEl?.addEventListener('click', () => {
+      this.hideDialog();
     });
   }
 
@@ -904,6 +967,67 @@ export class UIController {
 
   hideLoading() {
     this.loadingOverlayEl?.classList.add('is-done');
+  }
+
+  setActiveEnvironment(env) {
+    const inRoom = env === 'bedroom';
+    document.body.classList.toggle('is-bedroom', inRoom);
+    this.envBtns.forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.env === (inRoom ? 'bedroom' : 'closet'));
+    });
+    if (this.stageModeBtnEl) this.stageModeBtnEl.hidden = inRoom;
+    if (this.roomCamBtnEl) this.roomCamBtnEl.hidden = !inRoom;
+    if (this.lifeHudEl) this.lifeHudEl.hidden = !inRoom;
+    if (!inRoom && this.lifeFoodPopoverEl) this.lifeFoodPopoverEl.hidden = true;
+  }
+
+  _setStatBar(valEl, barEl, pct) {
+    const safe = Math.max(0, Math.min(100, Math.round(pct)));
+    if (valEl) valEl.textContent = `${safe}%`;
+    if (barEl) {
+      barEl.style.width = `${safe}%`;
+      barEl.classList.toggle('is-low', safe <= 30);
+      barEl.classList.toggle('is-warn', safe > 30 && safe <= 55);
+    }
+  }
+
+  updateLifeStats(snapshot) {
+    if (!snapshot) return;
+    this._setStatBar(this.lifeHungerValEl, this.lifeHungerBarEl, snapshot.hunger);
+    this._setStatBar(this.lifeEnergyValEl, this.lifeEnergyBarEl, snapshot.energy);
+    this._setStatBar(this.lifeMoodValEl, this.lifeMoodBarEl, snapshot.mood);
+    if (this.lifeSleepBtnEl) {
+      this.lifeSleepBtnEl.classList.toggle('is-active', Boolean(snapshot.isSleeping));
+      this.lifeSleepBtnEl.textContent = snapshot.isSleeping ? 'Acordar' : 'Dormir';
+    }
+  }
+
+  showDialog(text, moodTag = 'De boa', ttlMs = 9500) {
+    if (!this.dialogEl || !text) return;
+    if (this._dialogFadeTimer) clearTimeout(this._dialogFadeTimer);
+    if (this._dialogHideTimer) clearTimeout(this._dialogHideTimer);
+    if (this.dialogMoodEl) this.dialogMoodEl.textContent = moodTag;
+    if (this.dialogTextEl) this.dialogTextEl.textContent = text;
+    this.dialogEl.classList.remove('is-fading');
+    this.dialogEl.hidden = false;
+
+    if (ttlMs > 0) {
+      this._dialogFadeTimer = setTimeout(() => {
+        this.dialogEl?.classList.add('is-fading');
+        this._dialogHideTimer = setTimeout(() => {
+          if (this.dialogEl) this.dialogEl.hidden = true;
+        }, 320);
+      }, ttlMs);
+    }
+  }
+
+  hideDialog() {
+    if (this._dialogFadeTimer) clearTimeout(this._dialogFadeTimer);
+    if (this._dialogHideTimer) clearTimeout(this._dialogHideTimer);
+    if (this.dialogEl) {
+      this.dialogEl.classList.remove('is-fading');
+      this.dialogEl.hidden = true;
+    }
   }
 
   showError(message) {

@@ -1,6 +1,6 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V2.7",
+  "version": "V2.8",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
@@ -112,6 +112,11 @@
       "label": "Rosto / Tronco",
       "position": [0.20, 1.48, 1.04],
       "target": [0.0, 1.44, 0.0]
+    },
+    "room": {
+      "label": "Quarto",
+      "position": [2.25, 1.82, 3.65],
+      "target": [-0.35, 0.88, -0.45]
     }
   },
   "bodySliders": [
@@ -183,6 +188,23 @@
     { "id": "aneis",   "label": "Anéis" }
   ],
   "items": [
+    {
+      "id": "camiseta_reserva_chumbo",
+      "name": "Camiseta Reserva",
+      "subtitle": "Cinza Chumbo · Básica",
+      "category": "tronco",
+      "slot": "tronco",
+      "itemType": "Camiseta Básica",
+      "brand": "Reserva",
+      "fabric": "Algodão",
+      "metal": null,
+      "owned": true,
+      "path": "./assets/models/camiseta_reserva_chumbo.glb",
+      "defaultEquipped": false,
+      "controlsBeltMorph": true,
+      "activatesBeltMorph": false,
+      "thumbCamera": { "azimuth": 20, "elevation": 8, "distanceScale": 1.38 }
+    },
     {
       "id": "regata_ribana",
       "name": "Regata Ribana",

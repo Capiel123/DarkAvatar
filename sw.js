@@ -1,4 +1,4 @@
-const CACHE_NAME = 'darkavatar-v16';
+const CACHE_NAME = 'darkavatar-v17';
 
 const APP_SHELL = [
   './',
@@ -8,9 +8,11 @@ const APP_SHELL = [
   './config/avatar-config.json',
   './js/main.js',
   './js/scene/StageManager.js',
+  './js/scene/BedroomScene.js',
   './js/scene/CameraController.js',
   './js/avatar/AvatarManager.js',
   './js/avatar/AnimationManager.js',
+  './js/life/AvatarLifeManager.js',
   './js/closet/ThumbnailRenderer.js',
   './js/ui/UIController.js',
   './assets/icons/icon-192.png',

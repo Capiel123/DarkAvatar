@@ -37,6 +37,15 @@
       </div>
 
       <div class="hud-top-actions">
+        <div class="env-pills" role="group" aria-label="Ambiente">
+          <button type="button" class="pill-btn is-active" data-env="closet" title="Ambiente: Provador / Closet">
+            <span>Provador</span>
+          </button>
+          <button type="button" class="pill-btn" data-env="bedroom" title="Ambiente: Quarto Nórdico">
+            <span>Quarto</span>
+          </button>
+        </div>
+
         <div class="cam-pills" role="group" aria-label="Ângulo da câmera">
           <button type="button" class="pill-btn is-active" data-camera="full" title="Câmera: Corpo Inteiro">
             <svg class="pill-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5V3h2M14 5V3h-2M2 11v2h2M14 11v2h-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="6" r="1.6" fill="currentColor"/><path d="M5.5 11.5c.3-1.6 1.3-2.5 2.5-2.5s2.2.9 2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
@@ -45,6 +54,9 @@
           <button type="button" class="pill-btn" data-camera="upper" title="Câmera: Rosto e Tronco">
             <svg class="pill-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="6.2" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 13c.7-2.2 2.4-3.3 4.5-3.3s3.8 1.1 4.5 3.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
             <span>Rosto / Tronco</span>
+          </button>
+          <button type="button" class="pill-btn" data-camera="room" hidden title="Câmera: Visão aberta do Quarto">
+            <span>Quarto</span>
           </button>
         </div>
 
@@ -177,6 +189,47 @@
         </div>
       </footer>
     </aside>
+
+    <!-- Bedroom Life Needs HUD (visible in Quarto mode) -->
+    <section id="life-hud" class="life-hud" hidden aria-label="Status e ações do quarto">
+      <div class="life-stats">
+        <div class="life-stat">
+          <div class="life-stat-head"><span>Fome</span><span id="life-hunger-val">76%</span></div>
+          <div class="life-bar"><div id="life-hunger-bar" class="life-bar-fill" style="width:76%"></div></div>
+        </div>
+        <div class="life-stat">
+          <div class="life-stat-head"><span>Energia</span><span id="life-energy-val">82%</span></div>
+          <div class="life-bar"><div id="life-energy-bar" class="life-bar-fill" style="width:82%"></div></div>
+        </div>
+        <div class="life-stat">
+          <div class="life-stat-head"><span>Humor</span><span id="life-mood-val">80%</span></div>
+          <div class="life-bar"><div id="life-mood-bar" class="life-bar-fill" style="width:80%"></div></div>
+        </div>
+      </div>
+
+      <div class="life-actions">
+        <button type="button" id="life-feed-btn" class="life-btn">Alimentar</button>
+        <button type="button" id="life-sleep-btn" class="life-btn">Dormir</button>
+        <button type="button" id="life-talk-btn" class="life-btn">Conversar</button>
+        <button type="button" id="life-night-btn" class="life-btn is-subtle" title="Simular passagem de 8 horas (noite)">+8h</button>
+      </div>
+
+      <div id="life-food-popover" class="life-food-popover" hidden>
+        <button type="button" class="life-food-opt" data-meal="ramen">Ramen</button>
+        <button type="button" class="life-food-opt" data-meal="lanche">Lanche</button>
+        <button type="button" class="life-food-opt" data-meal="cafe">Café</button>
+      </div>
+    </section>
+
+    <!-- Minimal reactive Avatar Dialogue Box (works in both Provador & Quarto) -->
+    <div id="avatar-dialog" class="avatar-dialog" hidden role="status" aria-live="polite">
+      <div class="dialog-head">
+        <span class="dialog-name">JOÃO</span>
+        <span id="dialog-mood-tag" class="dialog-mood">De boa</span>
+        <button type="button" id="dialog-close-btn" class="dialog-close" aria-label="Fechar fala">×</button>
+      </div>
+      <p id="dialog-text" class="dialog-text"></p>
+    </div>
 
     <!-- Subtle walk hint pill (auto-fades after first floor tap) -->
     <div id="walk-hint" class="walk-hint" aria-hidden="true">Toque no chão para andar</div>

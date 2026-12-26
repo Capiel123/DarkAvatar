@@ -46,6 +46,17 @@ export class AvatarManager {
     // Real-time Hair_* damped spring states
     this.hairBones = [];
     this.hairSprings = new Map();
+
+    // Sleep pose state (smoothly transitions standing <-> supine on bedroom mattress)
+    this.isSleeping = false;
+    this.sleepBlend = 0.0;
+    this.sleepStartYaw = 0.0;
+    this.sleepTargetPos = new THREE.Vector3(-0.94, 0.555, -0.58);
+    this.sleepStandPos = new THREE.Vector3(0.22, 0.0, -1.25);
+    this._qSleepTmp = new THREE.Quaternion();
+    this._qBlendTmp = new THREE.Quaternion();
+    this._qId = new THREE.Quaternion();
+    this._eSleepTmp = new THREE.Euler();
   }
 
   _tuneMaterialEnv(mesh) {
@@ -672,8 +683,74 @@ export class AvatarManager {
     }
   }
 
+  setSleeping(sleeping, sleepPos = null, standPos = null) {
+    const next = Boolean(sleeping);
+    if (next && !this.isSleeping) {
+      this.sleepStartYaw = this.root.rotation.y;
+    }
+    this.isSleeping = next;
+    if (sleepPos) this.sleepTargetPos.copy(sleepPos);
+    if (standPos) this.sleepStandPos.copy(standPos);
+  }
+
+  /**
+   * Smoothly blends standing animation into a relaxed supine sleeping pose on the bed,
+   * including gentle chest breathing on Spine1/Spine2 and relaxed head.
+   */
+  applySleepPose(dt, elapsed) {
+    const safeDt = Math.min(dt, 0.05);
+    const target = this.isSleeping ? 1.0 : 0.0;
+    const diff = target - this.sleepBlend;
+    if (Math.abs(diff) > 0.001) {
+      this.sleepBlend += diff * (1 - Math.exp(-3.4 * safeDt));
+      if (Math.abs(target - this.sleepBlend) <= 0.002) this.sleepBlend = target;
+    }
+
+    const w = this.sleepBlend;
+    if (w <= 0.001) return;
+
+    // Smooth ease cubic
+    const e = w * w * (3 - 2 * w);
+
+    // Smoothly align yaw to 0 (shortest angle) so avatar lies straight along the bed axis
+    let yawDiff = -this.sleepStartYaw;
+    while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+    while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+    this.root.rotation.y = this.sleepStartYaw + yawDiff * e;
+
+    // Rotate avatar root to lie supine (-90° around X puts head at -Z pillows, face UP toward +Y!)
+    this.root.rotation.x = -Math.PI * 0.5 * e;
+    this.root.rotation.z = 0;
+
+    // Lerp position between standing bed anchor and mattress top
+    if (this.isSleeping || w > 0.01) {
+      this.root.position.lerpVectors(this.sleepStandPos, this.sleepTargetPos, e);
+    }
+
+    // Gentle head tilt & breathing expansion in chest (reuse pre-allocated quaternions!)
+    const breath = Math.sin(elapsed * 1.45) * 0.022;
+    const addBreath = (boneName, amount) => {
+      const b = this._findMasterBone(boneName);
+      if (!b) return;
+      this._eSleepTmp.set(amount, 0, 0, 'XYZ');
+      this._qSleepTmp.setFromEuler(this._eSleepTmp);
+      b.quaternion.multiply(this._qSleepTmp);
+    };
+
+    const head = this._findMasterBone('mixamorig:Head');
+    if (head) {
+      this._eSleepTmp.set(0.06, 0.14, 0.04, 'XYZ');
+      this._qSleepTmp.setFromEuler(this._eSleepTmp);
+      this._qBlendTmp.copy(this._qId).slerp(this._qSleepTmp, e * 0.7);
+      head.quaternion.multiply(this._qBlendTmp);
+    }
+    addBreath('mixamorig:Spine1', breath * e);
+    addBreath('mixamorig:Spine2', -breath * 0.65 * e);
+  }
+
   update(dt) {
     // Smoothly lift avatar root Y for equipped footwear sole height (barefoot/socks = 0)
+    // Skip when sleeping or blending into/out of bed so sleepPose controls Y cleanly
     const hDiff = this.targetHeightBoost - this.currentHeightBoost;
     if (Math.abs(hDiff) > 0.0002) {
       const hAlpha = 1 - Math.exp(-10.0 * Math.min(dt, 0.05));
@@ -681,7 +758,9 @@ export class AvatarManager {
       if (Math.abs(this.targetHeightBoost - this.currentHeightBoost) <= 0.0003) {
         this.currentHeightBoost = this.targetHeightBoost;
       }
-      this.root.position.y = this.currentHeightBoost;
+      if (this.sleepBlend <= 0.001 && !this.isSleeping) {
+        this.root.position.y = this.currentHeightBoost;
+      }
     }
 
     // Smoothly transition Cinto_Ativo morph target (0.0 <-> 1.0)
