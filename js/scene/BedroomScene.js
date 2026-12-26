@@ -22,12 +22,17 @@ export class BedroomScene {
     this.targetDimFactor = 1.0;
     this.timeOfDay = 'dusk';
     this.rainEnabled = true;
+    this.isCloudy = false;
     this.rainPoints = null;
     this.rainSpeeds = null;
     this.windowPointLight = null;
     this.lampPointLight = null;
     this.foodBowlGroup = null;
     this.foodPulseTime = 0;
+    this.fridgeGroup = null;
+    this.fridgeDoorPivot = null;
+    this.fridgeOpenTimer = 0;
+    this.fridgeDoorAngle = 0;
 
     // Directional cutaway containers so 360° orbit NEVER gets stuck behind a rock or wall
     this.wallGroups = {
@@ -43,6 +48,8 @@ export class BedroomScene {
     // Coordinates shared with AvatarManager & main.js for walking & sleeping
     this.bounds = { minX: -2.35, maxX: 2.25, minZ: -2.05, maxZ: 2.25 };
     this.bedObstacle = { minX: -2.55, maxX: -0.05, minZ: -2.8, maxZ: -0.15 };
+    this.fridgeObstacle = { minX: 1.54, maxX: 2.38, minZ: -3.00, maxZ: -2.08 };
+    this.fridgeAnchor = new THREE.Vector3(1.65, 0, -1.65);
     this.bedAnchor = new THREE.Vector3(0.24, 0, -1.25);
     this.sleepPose = {
       position: new THREE.Vector3(-0.94, 0.558, -0.54),
@@ -63,6 +70,7 @@ export class BedroomScene {
     this._buildBed();
     this._buildNightstandAndLamp();
     this._buildSideTableAndBowl();
+    this._buildFrigobar();
   }
 
   _trackTex(tex) {
@@ -403,21 +411,27 @@ export class BedroomScene {
    */
   _makeSereneLandscapeTexture(mode = 'dusk') {
     const isNight = mode === 'night';
+    const isDay = mode === 'day';
     const W = 1024;
     const H = 512;
     const c = document.createElement('canvas');
     c.width = W;
     c.height = H;
     const ctx = c.getContext('2d');
-    const rand = this._seededRand(isNight ? 909 : 707);
+    const rand = this._seededRand(isNight ? 909 : isDay ? 505 : 707);
 
-    // Sky gradient: warm amber dusk vs calm moonlit Nordic midnight
+    // Sky gradient: crisp Nordic blue day vs warm amber dusk vs moonlit midnight
     const sky = ctx.createLinearGradient(0, 0, 0, H * 0.66);
     if (isNight) {
       sky.addColorStop(0.0, '#070b15');
       sky.addColorStop(0.40, '#101a2e');
       sky.addColorStop(0.76, '#1e2e46');
       sky.addColorStop(1.0, '#364d6c');
+    } else if (isDay) {
+      sky.addColorStop(0.0, '#588bc2');
+      sky.addColorStop(0.42, '#82b0dc');
+      sky.addColorStop(0.76, '#bed6ec');
+      sky.addColorStop(1.0, '#dfeef8');
     } else {
       sky.addColorStop(0.0, '#1e2c42');
       sky.addColorStop(0.36, '#465972');
@@ -440,14 +454,18 @@ export class BedroomScene {
       }
     }
 
-    // Soft glow (low sun haze at dusk / moon halo at night)
-    const glowX = isNight ? W * 0.64 : W * 0.58;
-    const glowY = isNight ? H * 0.25 : H * 0.46;
-    const glow = ctx.createRadialGradient(glowX, glowY, isNight ? 10 : 18, glowX, glowY, isNight ? 210 : 300);
+    // Soft glow (crisp sun by day / low sun haze at dusk / moon halo at night)
+    const glowX = isNight ? W * 0.64 : isDay ? W * 0.68 : W * 0.58;
+    const glowY = isNight ? H * 0.25 : isDay ? H * 0.22 : H * 0.46;
+    const glow = ctx.createRadialGradient(glowX, glowY, isNight ? 10 : 18, glowX, glowY, isNight ? 210 : isDay ? 280 : 300);
     if (isNight) {
       glow.addColorStop(0.0, 'rgba(218, 234, 255, 0.85)');
       glow.addColorStop(0.28, 'rgba(130, 168, 224, 0.30)');
       glow.addColorStop(1.0, 'rgba(80, 118, 178, 0.0)');
+    } else if (isDay) {
+      glow.addColorStop(0.0, 'rgba(255, 253, 245, 0.96)');
+      glow.addColorStop(0.32, 'rgba(228, 242, 255, 0.46)');
+      glow.addColorStop(1.0, 'rgba(180, 215, 245, 0.0)');
     } else {
       glow.addColorStop(0.0, 'rgba(255, 236, 204, 0.90)');
       glow.addColorStop(0.36, 'rgba(242, 198, 152, 0.38)');
@@ -456,22 +474,34 @@ export class BedroomScene {
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H * 0.68);
 
-    // Subtle moon disc at night
+    // Subtle moon disc at night or soft sun disc by day
     if (isNight) {
       ctx.fillStyle = '#edf4ff';
       ctx.beginPath();
       ctx.arc(glowX, glowY, 17, 0, Math.PI * 2);
       ctx.fill();
+    } else if (isDay) {
+      ctx.fillStyle = 'rgba(255, 254, 248, 0.92)';
+      ctx.beginPath();
+      ctx.arc(glowX, glowY, 22, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Subtle wispy clouds
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < (isDay ? 20 : 16); i++) {
       const cx = rand() * W;
-      const cy = H * (0.14 + rand() * 0.32);
+      const cy = H * (0.12 + rand() * 0.34);
       const cw = 90 + rand() * 220;
-      const ch = 10 + rand() * 26;
+      const ch = 10 + rand() * 28;
       const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, cw * 0.5);
-      cg.addColorStop(0, isNight ? 'rgba(155, 180, 220, 0.09)' : 'rgba(248, 228, 208, 0.17)');
+      cg.addColorStop(
+        0,
+        isNight
+          ? 'rgba(155, 180, 220, 0.09)'
+          : isDay
+            ? 'rgba(255, 255, 255, 0.30)'
+            : 'rgba(248, 228, 208, 0.17)',
+      );
       cg.addColorStop(1, 'rgba(244, 238, 228, 0.0)');
       ctx.fillStyle = cg;
       ctx.beginPath();
@@ -497,17 +527,17 @@ export class BedroomScene {
       ctx.fill();
     };
 
-    drawRidge(H * 0.57, 74, 2.2, isNight ? '#1b273a' : '#5f697a', 0.5);
+    drawRidge(H * 0.57, 74, 2.2, isNight ? '#1b273a' : isDay ? '#7f98b2' : '#5f697a', 0.5);
     const mist1 = ctx.createLinearGradient(0, H * 0.44, 0, H * 0.64);
     mist1.addColorStop(0, 'rgba(218, 224, 230, 0.0)');
-    mist1.addColorStop(1, isNight ? 'rgba(105, 134, 178, 0.28)' : 'rgba(226, 214, 206, 0.44)');
+    mist1.addColorStop(1, isNight ? 'rgba(105, 134, 178, 0.28)' : isDay ? 'rgba(224, 238, 250, 0.46)' : 'rgba(226, 214, 206, 0.44)');
     ctx.fillStyle = mist1;
     ctx.fillRect(0, H * 0.44, W, H * 0.22);
 
-    drawRidge(H * 0.62, 54, 2.9, isNight ? '#121b28' : '#3a4654', 2.1);
+    drawRidge(H * 0.62, 54, 2.9, isNight ? '#121b28' : isDay ? '#566f87' : '#3a4654', 2.1);
 
     // Distant pine/forest shoreline silhouettes
-    ctx.fillStyle = isNight ? '#0a1018' : '#1e2830';
+    ctx.fillStyle = isNight ? '#0a1018' : isDay ? '#2d454c' : '#1e2830';
     ctx.fillRect(0, H * 0.645, W, H * 0.04);
     for (let x = 0; x < W; x += 10 + rand() * 8) {
       const th = 14 + rand() * 26;
@@ -527,6 +557,11 @@ export class BedroomScene {
       lake.addColorStop(0.30, '#172336');
       lake.addColorStop(0.72, '#0e1624');
       lake.addColorStop(1.0, '#090f18');
+    } else if (isDay) {
+      lake.addColorStop(0.0, '#96bbd8');
+      lake.addColorStop(0.28, '#5f8bb0');
+      lake.addColorStop(0.70, '#3a6282');
+      lake.addColorStop(1.0, '#26445d');
     } else {
       lake.addColorStop(0.0, '#858a94');
       lake.addColorStop(0.28, '#4c596a');
@@ -538,7 +573,14 @@ export class BedroomScene {
 
     // Horizon reflection streak on water
     const refl = ctx.createRadialGradient(glowX, H * 0.70, 8, glowX, H * 0.79, 250);
-    refl.addColorStop(0.0, isNight ? 'rgba(182, 212, 252, 0.44)' : 'rgba(248, 214, 174, 0.52)');
+    refl.addColorStop(
+      0.0,
+      isNight
+        ? 'rgba(182, 212, 252, 0.44)'
+        : isDay
+          ? 'rgba(244, 250, 255, 0.62)'
+          : 'rgba(248, 214, 174, 0.52)',
+    );
     refl.addColorStop(1.0, 'rgba(245, 226, 198, 0.0)');
     ctx.fillStyle = refl;
     ctx.fillRect(0, H * 0.65, W, H * 0.35);
@@ -550,7 +592,9 @@ export class BedroomScene {
       const rw = 20 + rand() * 110;
       ctx.fillStyle = isNight
         ? `rgba(176, 208, 250, ${0.04 + rand() * 0.06})`
-        : `rgba(232, 222, 212, ${0.03 + rand() * 0.06})`;
+        : isDay
+          ? `rgba(240, 248, 255, ${0.08 + rand() * 0.12})`
+          : `rgba(232, 222, 212, ${0.03 + rand() * 0.06})`;
       ctx.fillRect(rx, ry, rw, 1.5);
     }
 
@@ -1232,6 +1276,353 @@ export class BedroomScene {
     this.group.add(tbl);
   }
 
+  _makeFridgeDisplayTex() {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 48;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#070a0f';
+    ctx.fillRect(0, 0, 128, 48);
+    ctx.strokeStyle = 'rgba(130, 210, 255, 0.32)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(2, 2, 124, 44);
+    ctx.fillStyle = '#9fe4ff';
+    ctx.font = 'bold 26px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('04°C', 64, 25);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return this._trackTex(tex);
+  }
+
+  _makeBottleLabelTex(title, bgHex, accentHex, textHex = '#f2f6fb') {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, 128, 64);
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(0, 0, 128, 10);
+    ctx.fillRect(0, 54, 128, 10);
+    ctx.fillStyle = textHex;
+    ctx.font = '700 20px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, 64, 33);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return this._trackTex(tex);
+  }
+
+  _buildFrigobar() {
+    const fGroup = new THREE.Group();
+    fGroup.name = 'NordicMinibar';
+    fGroup.position.set(1.96, 0, -2.60);
+    fGroup.rotation.y = -0.14;
+
+    const markFridge = (obj) => {
+      obj.userData.interactable = 'fridge';
+      this.interactables.push(obj);
+      return obj;
+    };
+
+    const bodyMat = this._trackMat(new THREE.MeshStandardMaterial({
+      color: 0x17191f,
+      roughness: 0.42,
+      metalness: 0.56,
+      envMapIntensity: 0.9,
+    }));
+    const innerMat = this._trackMat(new THREE.MeshStandardMaterial({
+      color: 0x1f2834,
+      roughness: 0.50,
+      metalness: 0.25,
+      emissive: 0x102230,
+      emissiveIntensity: 0.52,
+    }));
+    const metalMat = this._trackMat(new THREE.MeshStandardMaterial({
+      color: 0xaab2bd,
+      roughness: 0.28,
+      metalness: 0.88,
+      envMapIntensity: 1.35,
+    }));
+    const shelfGlassMat = this._trackMat(new THREE.MeshPhysicalMaterial({
+      color: 0xcfe8fa,
+      transparent: true,
+      opacity: 0.34,
+      roughness: 0.08,
+      metalness: 0.06,
+      depthWrite: false,
+    }));
+
+    // 4 subtle feet
+    const footGeo = this._trackGeo(new THREE.CylinderGeometry(0.022, 0.026, 0.032, 10));
+    [[-0.23, -0.19], [0.23, -0.19], [-0.23, 0.19], [0.23, 0.19]].forEach(([fx, fz]) => {
+      const foot = new THREE.Mesh(footGeo, metalMat);
+      foot.position.set(fx, 0.016, fz);
+      fGroup.add(foot);
+    });
+
+    // Hollow outer cabinet (no Z-fighting, clean visible interior shelves)
+    const addBox = (w, h, d, mat, x, y, z, interact = true, cast = true) => {
+      const m = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(w, h, d)), mat);
+      m.position.set(x, y, z);
+      m.castShadow = cast;
+      m.receiveShadow = true;
+      if (interact) markFridge(m);
+      fGroup.add(m);
+      return m;
+    };
+
+    // Base, top, back, left, right walls
+    addBox(0.58, 0.05, 0.50, bodyMat, 0, 0.055, 0);
+    addBox(0.58, 0.05, 0.50, bodyMat, 0, 0.825, 0);
+    addBox(0.58, 0.72, 0.045, bodyMat, 0, 0.44, -0.228);
+    addBox(0.045, 0.72, 0.50, bodyMat, -0.268, 0.44, 0);
+    addBox(0.045, 0.72, 0.50, bodyMat, 0.268, 0.44, 0);
+
+    // Brushed dark cool-lit interior lining
+    addBox(0.49, 0.012, 0.42, innerMat, 0, 0.086, -0.01, false, false);
+    addBox(0.49, 0.71, 0.012, innerMat, 0, 0.44, -0.20, false, false);
+    addBox(0.012, 0.71, 0.42, innerMat, -0.24, 0.44, -0.01, false, false);
+    addBox(0.012, 0.71, 0.42, innerMat, 0.24, 0.44, -0.01, false, false);
+
+    // Cold LED strip at interior ceiling (emissive MeshBasicMaterial — zero extra lights!)
+    const ledMat = this._trackMat(new THREE.MeshBasicMaterial({ color: 0xd4f0ff }));
+    const ledBar = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.42, 0.012, 0.028)), ledMat);
+    ledBar.position.set(0, 0.79, 0.14);
+    fGroup.add(ledBar);
+    const ledSideMat = this._trackMat(new THREE.MeshBasicMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.72 }));
+    [-0.225, 0.225].forEach((lx) => {
+      const sideLed = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.008, 0.62, 0.014)), ledSideMat);
+      sideLed.position.set(lx, 0.46, 0.18);
+      fGroup.add(sideLed);
+    });
+
+    // Two tempered glass shelves with slim steel front trim
+    [0.34, 0.56].forEach((sy) => {
+      const shelf = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.48, 0.010, 0.39)), shelfGlassMat);
+      shelf.position.set(0, sy, -0.005);
+      fGroup.add(shelf);
+      const trim = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.48, 0.014, 0.014)), metalMat);
+      trim.position.set(0, sy, 0.188);
+      fGroup.add(trim);
+    });
+
+    // Reusable lathe bottle profile (normalized height ~0.18m)
+    const bottlePts = [
+      new THREE.Vector2(0.001, 0.0),
+      new THREE.Vector2(0.032, 0.0),
+      new THREE.Vector2(0.034, 0.014),
+      new THREE.Vector2(0.034, 0.105),
+      new THREE.Vector2(0.027, 0.130),
+      new THREE.Vector2(0.013, 0.156),
+      new THREE.Vector2(0.013, 0.180),
+      new THREE.Vector2(0.001, 0.180),
+    ];
+    const bottleGeo = this._trackGeo(new THREE.LatheGeometry(bottlePts, 14));
+    const capGeo = this._trackGeo(new THREE.CylinderGeometry(0.0145, 0.0145, 0.018, 12));
+    const labelGeo = this._trackGeo(new THREE.CylinderGeometry(0.0352, 0.0352, 0.044, 14, 1, true));
+    const liqGeo = this._trackGeo(new THREE.CylinderGeometry(0.029, 0.029, 0.10, 12));
+
+    const waterGlassMat = this._trackMat(new THREE.MeshPhysicalMaterial({
+      color: 0xd0ecff,
+      transparent: true,
+      opacity: 0.44,
+      roughness: 0.08,
+      metalness: 0.04,
+      depthWrite: false,
+    }));
+    const waterLiqMat = this._trackMat(new THREE.MeshStandardMaterial({
+      color: 0x7bc6f0,
+      transparent: true,
+      opacity: 0.65,
+      roughness: 0.15,
+      emissive: 0x1e5c82,
+      emissiveIntensity: 0.28,
+    }));
+    const waterCapMat = this._trackMat(new THREE.MeshStandardMaterial({ color: 0x2c8fd6, roughness: 0.35 }));
+    const waterLabelMat = this._trackMat(new THREE.MeshStandardMaterial({
+      map: this._makeBottleLabelTex('H2O', '#132536', '#4dc3ff'),
+      roughness: 0.45,
+    }));
+
+    const gasGlassMat = this._trackMat(new THREE.MeshPhysicalMaterial({
+      color: 0x2f7d5e,
+      transparent: true,
+      opacity: 0.68,
+      roughness: 0.08,
+      metalness: 0.08,
+    }));
+    const gasCapMat = this._trackMat(new THREE.MeshStandardMaterial({ color: 0xcbd5df, roughness: 0.25, metalness: 0.9 }));
+    const gasLabelMat = this._trackMat(new THREE.MeshStandardMaterial({
+      map: this._makeBottleLabelTex('GÁS', '#102920', '#79e0b5'),
+      roughness: 0.45,
+    }));
+
+    const coffeeMat = this._trackMat(new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.24, metalness: 0.08 }));
+    const coffeeCapMat = this._trackMat(new THREE.MeshStandardMaterial({ color: 0x121215, roughness: 0.42 }));
+    const coffeeLabelMat = this._trackMat(new THREE.MeshStandardMaterial({
+      map: this._makeBottleLabelTex('ICED', '#1c1410', '#d8a26a'),
+      roughness: 0.5,
+    }));
+
+    const mateMat = this._trackMat(new THREE.MeshStandardMaterial({
+      color: 0xb97728,
+      roughness: 0.20,
+      transparent: true,
+      opacity: 0.86,
+      emissive: 0x3a2006,
+      emissiveIntensity: 0.25,
+    }));
+    const mateCapMat = this._trackMat(new THREE.MeshStandardMaterial({ color: 0x1d4a30, roughness: 0.45 }));
+    const mateLabelMat = this._trackMat(new THREE.MeshStandardMaterial({
+      map: this._makeBottleLabelTex('MATE', '#1b2b1d', '#e8aa46'),
+      roughness: 0.45,
+    }));
+
+    const placeBottle = (parent, x, y, z, glassMat, capMat, labelMat, liqMat = null, scaleY = 1.0, scaleXZ = 1.0) => {
+      const b = new THREE.Group();
+      b.position.set(x, y, z);
+      b.scale.set(scaleXZ, scaleY, scaleXZ);
+      const body = new THREE.Mesh(bottleGeo, glassMat);
+      b.add(body);
+      if (liqMat) {
+        const liq = new THREE.Mesh(liqGeo, liqMat);
+        liq.position.y = 0.056;
+        b.add(liq);
+      }
+      const lbl = new THREE.Mesh(labelGeo, labelMat);
+      lbl.position.y = 0.064;
+      b.add(lbl);
+      const cap = new THREE.Mesh(capGeo, capMat);
+      cap.position.y = 0.184;
+      b.add(cap);
+      parent.add(b);
+      return b;
+    };
+
+    // Upper shelf (y=0.565): 3 Mineral Water + 2 Sparkling Water
+    placeBottle(fGroup, -0.17, 0.565, 0.06, waterGlassMat, waterCapMat, waterLabelMat, waterLiqMat, 0.96, 0.96);
+    placeBottle(fGroup, -0.09, 0.565, 0.08, waterGlassMat, waterCapMat, waterLabelMat, waterLiqMat, 0.96, 0.96);
+    placeBottle(fGroup, -0.01, 0.565, 0.05, waterGlassMat, waterCapMat, waterLabelMat, waterLiqMat, 0.96, 0.96);
+    placeBottle(fGroup, 0.09, 0.565, 0.07, gasGlassMat, gasCapMat, gasLabelMat, null, 0.94, 0.94);
+    placeBottle(fGroup, 0.17, 0.565, 0.05, gasGlassMat, gasCapMat, gasLabelMat, null, 0.94, 0.94);
+
+    // Lower shelf (y=0.345): 2 Iced Coffee + 2 Chá Mate + 3 Slim Energy Zero cans
+    placeBottle(fGroup, -0.17, 0.345, 0.06, coffeeMat, coffeeCapMat, coffeeLabelMat, null, 0.88, 0.92);
+    placeBottle(fGroup, -0.09, 0.345, 0.08, coffeeMat, coffeeCapMat, coffeeLabelMat, null, 0.88, 0.92);
+    placeBottle(fGroup, -0.01, 0.345, 0.05, mateMat, mateCapMat, mateLabelMat, null, 0.88, 0.92);
+    placeBottle(fGroup, 0.06, 0.345, 0.08, mateMat, mateCapMat, mateLabelMat, null, 0.88, 0.92);
+
+    const canGeo = this._trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.138, 12));
+    const canRimGeo = this._trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 0.010, 12));
+    const canBandGeo = this._trackGeo(new THREE.CylinderGeometry(0.0258, 0.0258, 0.020, 12));
+    const canMat = this._trackMat(new THREE.MeshStandardMaterial({ color: 0x101216, roughness: 0.28, metalness: 0.82 }));
+    const canAccentMat = this._trackMat(new THREE.MeshStandardMaterial({
+      color: 0x35e0ff,
+      emissive: 0x0b7b99,
+      emissiveIntensity: 0.55,
+      roughness: 0.25,
+    }));
+    [[0.13, 0.09], [0.185, 0.06], [0.155, -0.02]].forEach(([cx, cz]) => {
+      const can = new THREE.Mesh(canGeo, canMat);
+      can.position.set(cx, 0.345 + 0.069, cz);
+      const top = new THREE.Mesh(canRimGeo, metalMat);
+      top.position.y = 0.070;
+      const band = new THREE.Mesh(canBandGeo, canAccentMat);
+      band.position.y = 0.025;
+      can.add(top, band);
+      fGroup.add(can);
+    });
+
+    // Bottom interior (y=0.092): 1.5L large water bottle + glass carafe
+    placeBottle(fGroup, -0.10, 0.092, 0.04, waterGlassMat, waterCapMat, waterLabelMat, waterLiqMat, 1.22, 1.32);
+    placeBottle(fGroup, 0.09, 0.092, 0.05, waterGlassMat, gasCapMat, waterLabelMat, waterLiqMat, 1.08, 1.18);
+
+    // Smoked glass front door hinged on left edge (pivots smoothly when opened!)
+    const pivot = new THREE.Group();
+    pivot.position.set(-0.285, 0.44, 0.245);
+    this.fridgeDoorPivot = pivot;
+
+    const frameTop = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.57, 0.045, 0.032)), bodyMat);
+    frameTop.position.set(0.285, 0.375, 0);
+    const frameBot = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.57, 0.045, 0.032)), bodyMat);
+    frameBot.position.set(0.285, -0.375, 0);
+    const frameL = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.045, 0.705, 0.032)), bodyMat);
+    frameL.position.set(0.0225, 0, 0);
+    const frameR = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.045, 0.705, 0.032)), bodyMat);
+    frameR.position.set(0.5475, 0, 0);
+    const doorGlass = new THREE.Mesh(
+      this._trackGeo(new THREE.PlaneGeometry(0.49, 0.705)),
+      this._trackMat(new THREE.MeshPhysicalMaterial({
+        color: 0x1b2633,
+        transparent: true,
+        opacity: 0.22,
+        roughness: 0.06,
+        metalness: 0.16,
+        depthWrite: false,
+      })),
+    );
+    doorGlass.position.set(0.285, 0, 0.004);
+    doorGlass.renderOrder = 3;
+    const handle = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.018, 0.32, 0.032)), metalMat);
+    handle.position.set(0.525, 0.02, 0.032);
+    const display = new THREE.Mesh(
+      this._trackGeo(new THREE.PlaneGeometry(0.11, 0.04)),
+      this._trackMat(new THREE.MeshBasicMaterial({ map: this._makeFridgeDisplayTex() })),
+    );
+    display.position.set(0.285, 0.375, 0.018);
+
+    [frameTop, frameBot, frameL, frameR, doorGlass, handle, display].forEach((m) => {
+      markFridge(m);
+      pivot.add(m);
+    });
+    fGroup.add(pivot);
+
+    // Slate tray on top of minibar (y=0.85) with crystal glass of iced water + ready bottle
+    const tray = new THREE.Mesh(
+      this._trackGeo(new THREE.BoxGeometry(0.38, 0.014, 0.24)),
+      this._trackMat(new THREE.MeshStandardMaterial({ color: 0x26282e, roughness: 0.72, metalness: 0.1 })),
+    );
+    tray.position.set(0, 0.857, 0.02);
+    tray.receiveShadow = true;
+    markFridge(tray);
+    fGroup.add(tray);
+
+    const glassOuter = new THREE.Mesh(
+      this._trackGeo(new THREE.CylinderGeometry(0.034, 0.029, 0.095, 14)),
+      waterGlassMat,
+    );
+    glassOuter.position.set(-0.075, 0.912, 0.03);
+    const glassWater = new THREE.Mesh(
+      this._trackGeo(new THREE.CylinderGeometry(0.028, 0.025, 0.068, 12)),
+      waterLiqMat,
+    );
+    glassWater.position.set(-0.075, 0.90, 0.03);
+    const iceMat = this._trackMat(new THREE.MeshStandardMaterial({ color: 0xeaf6ff, roughness: 0.12, transparent: true, opacity: 0.75 }));
+    const iceGeo = this._trackGeo(new THREE.BoxGeometry(0.018, 0.018, 0.018));
+    [[-0.082, 0.928, 0.026], [-0.067, 0.932, 0.036]].forEach(([ix, iy, iz]) => {
+      const cube = new THREE.Mesh(iceGeo, iceMat);
+      cube.position.set(ix, iy, iz);
+      cube.rotation.set(0.4, 0.7, 0.2);
+      fGroup.add(cube);
+    });
+    markFridge(glassOuter);
+    fGroup.add(glassOuter, glassWater);
+
+    const topBottle = placeBottle(fGroup, 0.075, 0.864, 0.01, waterGlassMat, waterCapMat, waterLabelMat, waterLiqMat, 1.0, 1.0);
+    topBottle.traverse((o) => { if (o.isMesh) markFridge(o); });
+
+    this.fridgeGroup = fGroup;
+    this.group.add(fGroup);
+  }
+
+  triggerFridgeOpen(duration = 2.6) {
+    this.fridgeOpenTimer = Math.max(this.fridgeOpenTimer, duration);
+  }
+
   triggerFoodPulse() {
     this.foodPulseTime = 1.6;
   }
@@ -1240,27 +1631,32 @@ export class BedroomScene {
     this.targetDimFactor = isSleeping ? 0.52 : 1.0;
   }
 
+  setCloudyFactor(isCloudy = false) {
+    this.isCloudy = Boolean(isCloudy);
+  }
+
   setTimeOfDay(mode) {
-    this.timeOfDay = mode === 'night' ? 'night' : 'dusk';
+    this.timeOfDay = mode === 'night' ? 'night' : mode === 'day' ? 'day' : 'dusk';
     const isNight = this.timeOfDay === 'night';
+    const isDay = this.timeOfDay === 'day';
     if (this.windowViewMat) {
-      this.windowViewMat.map = isNight ? this.windowViewTexNight : this.windowViewTexDusk;
+      this.windowViewMat.map = isNight ? this.windowViewTexNight : isDay ? this.windowViewTexDay : this.windowViewTexDusk;
       this.windowViewMat.needsUpdate = true;
     }
     if (this.windowFloorWashMat) {
-      this.windowFloorWashMat.color.setHex(isNight ? 0xa8c6ee : 0xfff2e0);
+      this.windowFloorWashMat.color.setHex(isNight ? 0xa8c6ee : isDay ? 0xf2f7ff : 0xfff2e0);
     }
     if (this.rainMat) {
-      this.rainMat.color.setHex(isNight ? 0xaac4ee : 0xdce6f2);
-      this.rainMat.opacity = isNight ? 0.36 : 0.44;
+      this.rainMat.color.setHex(isNight ? 0xaac4ee : isDay ? 0xe4effc : 0xdce6f2);
+      this.rainMat.opacity = isNight ? 0.36 : isDay ? 0.46 : 0.44;
     }
     for (const wl of this.windowLights) {
       if (wl.kind === 'window') {
-        wl.light.color.setHex(isNight ? 0x8fb6ec : 0xffdfc0);
-        wl.baseIntensity = isNight ? 2.2 : 3.8;
+        wl.light.color.setHex(isNight ? 0x8fb6ec : isDay ? 0xeef6ff : 0xffdfc0);
+        wl.baseIntensity = isNight ? 2.2 : isDay ? 5.0 : 3.8;
       } else if (wl.kind === 'lamp') {
-        wl.light.color.setHex(isNight ? 0xffd9ad : 0xffe1bc);
-        wl.baseIntensity = isNight ? 2.6 : 2.2;
+        wl.light.color.setHex(isNight ? 0xffd9ad : isDay ? 0xffe8c8 : 0xffe1bc);
+        wl.baseIntensity = isNight ? 2.6 : isDay ? 0.65 : 2.2;
       }
     }
   }
@@ -1283,11 +1679,21 @@ export class BedroomScene {
         cz = b.maxZ + 0.18;
       }
     }
+    const f = this.fridgeObstacle;
+    if (f && cx > f.minX && cx < f.maxX && cz > f.minZ && cz < f.maxZ) {
+      const dxLeft = Math.abs(cx - f.minX);
+      const dzFront = Math.abs(f.maxZ - cz);
+      if (dxLeft <= dzFront) {
+        cx = f.minX - 0.12;
+      } else {
+        cz = f.maxZ + 0.12;
+      }
+    }
     return { x: cx, z: cz };
   }
 
   /**
-   * Updates cutaway visibility for 360° unobstructed orbit, dim lighting, rain particles, and food bowl feedback.
+   * Updates cutaway visibility for 360° unobstructed orbit, dim lighting, rain particles, fridge door & food bowl feedback.
    */
   update(elapsed, dt = 0.016, camera = null) {
     if (!this.group.visible) return;
@@ -1307,8 +1713,9 @@ export class BedroomScene {
       else if (!this.wallGroups.right.visible && cp.x < 1.85) this.wallGroups.right.visible = true;
     }
 
+    const cloudMul = this.isCloudy || this.rainEnabled ? 0.88 : 1.0;
     for (const wl of this.windowLights) {
-      wl.light.intensity = wl.baseIntensity * this.dimFactor;
+      wl.light.intensity = wl.baseIntensity * this.dimFactor * (wl.kind === 'window' ? cloudMul : 1.0);
     }
     for (const cm of this.coveMats) {
       cm.color.setRGB(0.90 * this.dimFactor, 0.81 * this.dimFactor, 0.69 * this.dimFactor);
@@ -1317,12 +1724,13 @@ export class BedroomScene {
       lm.color.setRGB(0.98 * (0.45 + 0.55 * this.dimFactor), 0.91 * (0.45 + 0.55 * this.dimFactor), 0.81 * (0.45 + 0.55 * this.dimFactor));
     }
     if (this.windowViewMat) {
-      const nightDim = this.timeOfDay === 'night' ? 0.88 : 1.0;
-      const tint = (0.42 + 0.58 * this.dimFactor) * nightDim;
-      this.windowViewMat.color.setRGB(tint, tint, tint * 1.04);
+      const dayDim = this.timeOfDay === 'night' ? 0.88 : this.timeOfDay === 'day' ? 1.06 : 1.0;
+      const tint = (0.42 + 0.58 * this.dimFactor) * dayDim * cloudMul;
+      this.windowViewMat.color.setRGB(tint, tint, tint * (this.timeOfDay === 'day' ? 1.02 : 1.04));
     }
     if (this.windowFloorWashMat) {
-      this.windowFloorWashMat.opacity = (this.timeOfDay === 'night' ? 0.58 : 0.85) * this.dimFactor;
+      const baseWash = this.timeOfDay === 'night' ? 0.58 : this.timeOfDay === 'day' ? 0.92 : 0.85;
+      this.windowFloorWashMat.opacity = baseWash * this.dimFactor * cloudMul;
     }
 
     // Animate exterior rain particles only when balcony/window wall is visible
@@ -1346,6 +1754,19 @@ export class BedroomScene {
       this.foodBowlGroup.scale.setScalar(p);
     } else if (this.foodBowlGroup) {
       this.foodBowlGroup.scale.setScalar(1.0);
+    }
+
+    if (this.fridgeDoorPivot) {
+      let targetAngle = 0.0;
+      if (this.fridgeOpenTimer > 0) {
+        this.fridgeOpenTimer = Math.max(0, this.fridgeOpenTimer - safeDt);
+        targetAngle = -0.72;
+      }
+      this.fridgeDoorAngle += (targetAngle - this.fridgeDoorAngle) * (1 - Math.exp(-5.8 * safeDt));
+      if (Math.abs(targetAngle - this.fridgeDoorAngle) < 0.002) {
+        this.fridgeDoorAngle = targetAngle;
+      }
+      this.fridgeDoorPivot.rotation.y = this.fridgeDoorAngle;
     }
   }
 

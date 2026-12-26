@@ -32,6 +32,8 @@ export class UIController {
     onToggleDialogsMuted,
     onToggleTimeOfDay,
     onToggleRain,
+    onDrink,
+    onSyncClimate,
     onMobileDrawerToggle,
   }) {
     this.config = config;
@@ -59,6 +61,8 @@ export class UIController {
     this.onSimulateNight = onSimulateNight;
     this.onToggleDialogsMuted = onToggleDialogsMuted;
     this.onToggleTimeOfDay = onToggleTimeOfDay;
+    this.onDrink = onDrink;
+    this.onSyncClimate = onSyncClimate;
     this.onToggleRain = onToggleRain;
     this.onMobileDrawerToggle = onMobileDrawerToggle;
 
@@ -120,6 +124,12 @@ export class UIController {
     this.lifeTalkBtnEl = document.getElementById('life-talk-btn');
     this.lifeNightBtnEl = document.getElementById('life-night-btn');
     this.lifeFoodPopoverEl = document.getElementById('life-food-popover');
+    this.lifeHydrationValEl = document.getElementById('life-hydration-val');
+    this.lifeHydrationBarEl = document.getElementById('life-hydration-bar');
+    this.lifeDrinkBtnEl = document.getElementById('life-drink-btn');
+    this.lifeDrinkPopoverEl = document.getElementById('life-drink-popover');
+    this.lifeClimateBtnEl = document.getElementById('life-climate-btn');
+    this.lifeClimateTextEl = document.getElementById('life-climate-text');
     this.dialogEl = document.getElementById('avatar-dialog');
     this.dialogMoodEl = document.getElementById('dialog-mood-tag');
     this.dialogTextEl = document.getElementById('dialog-text');
@@ -315,14 +325,23 @@ export class UIController {
     this.timeOfDay = 'dusk';
     try {
       const savedTime = localStorage.getItem('darkavatar_room_time');
-      if (savedTime === 'night' || savedTime === 'dusk') this.timeOfDay = savedTime;
+      if (savedTime === 'night' || savedTime === 'dusk' || savedTime === 'day') this.timeOfDay = savedTime;
     } catch {}
     this.setTimeOfDayState(this.timeOfDay);
     this.timeModeBtnEl?.addEventListener('click', () => {
-      this.timeOfDay = this.timeOfDay === 'night' ? 'dusk' : 'night';
-      this.setTimeOfDayState(this.timeOfDay);
-      try { localStorage.setItem('darkavatar_room_time', this.timeOfDay); } catch {}
-      this.onToggleTimeOfDay?.(this.timeOfDay);
+      // Ciclo: auto (relógio real) → dia → entardecer → noite → auto
+      const isAutoNow = this.timeModeBtnEl.textContent.startsWith('●');
+      const order = ['day', 'dusk', 'night'];
+      let next;
+      if (isAutoNow) next = 'day';
+      else if (this.timeOfDay === 'night') next = 'auto';
+      else next = order[(order.indexOf(this.timeOfDay) + 1) % 3];
+      if (next !== 'auto') {
+        this.timeOfDay = next;
+        this.setTimeOfDayState(next);
+        try { localStorage.setItem('darkavatar_room_time', next); } catch {}
+      }
+      this.onToggleTimeOfDay?.(next);
     });
 
     // Bedroom Rain toggle (default ON)
@@ -413,8 +432,21 @@ export class UIController {
     // Life HUD actions
     this.lifeFeedBtnEl?.addEventListener('click', () => {
       if (!this.lifeFoodPopoverEl) return;
+      if (this.lifeDrinkPopoverEl) this.lifeDrinkPopoverEl.hidden = true;
       this.lifeFoodPopoverEl.hidden = !this.lifeFoodPopoverEl.hidden;
     });
+    this.lifeDrinkBtnEl?.addEventListener('click', () => {
+      if (!this.lifeDrinkPopoverEl) return;
+      if (this.lifeFoodPopoverEl) this.lifeFoodPopoverEl.hidden = true;
+      this.lifeDrinkPopoverEl.hidden = !this.lifeDrinkPopoverEl.hidden;
+    });
+    document.querySelectorAll('[data-drink]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.lifeDrinkPopoverEl) this.lifeDrinkPopoverEl.hidden = true;
+        this.onDrink?.(btn.dataset.drink);
+      });
+    });
+    this.lifeClimateBtnEl?.addEventListener('click', () => this.onSyncClimate?.());
     document.querySelectorAll('[data-meal]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (this.lifeFoodPopoverEl) this.lifeFoodPopoverEl.hidden = true;
@@ -1048,11 +1080,12 @@ export class UIController {
     this.stageModeBtnEl.textContent = mode === 'fitting' ? 'Dark' : 'Provador';
   }
 
-  setTimeOfDayState(mode) {
+  setTimeOfDayState(mode, isAuto = false) {
     if (!this.timeModeBtnEl) return;
     const isNight = mode === 'night';
-    this.timeModeBtnEl.textContent = isNight ? 'Noite' : 'Entardecer';
-    this.timeModeBtnEl.classList.toggle('is-active', isNight);
+    const label = mode === 'day' ? 'Dia' : isNight ? 'Noite' : 'Entardecer';
+    this.timeModeBtnEl.textContent = isAuto ? `● ${label}` : label;
+    this.timeModeBtnEl.classList.toggle('is-active', isNight || isAuto);
   }
 
   setRainState(enabled) {
@@ -1117,6 +1150,19 @@ export class UIController {
     if (this.roomCamBtnEl) this.roomCamBtnEl.hidden = !inRoom;
     if (this.lifeHudEl) this.lifeHudEl.hidden = !inRoom;
     if (!inRoom && this.lifeFoodPopoverEl) this.lifeFoodPopoverEl.hidden = true;
+    if (!inRoom && this.lifeDrinkPopoverEl) this.lifeDrinkPopoverEl.hidden = true;
+  }
+
+  openDrinkPopover() {
+    if (this.lifeFoodPopoverEl) this.lifeFoodPopoverEl.hidden = true;
+    if (this.lifeDrinkPopoverEl) this.lifeDrinkPopoverEl.hidden = false;
+  }
+
+  setClimateInfo(snapshot) {
+    if (!snapshot) return;
+    const auto = snapshot.mode === 'auto';
+    if (this.lifeClimateTextEl) this.lifeClimateTextEl.textContent = auto ? (snapshot.summaryText || 'Clima real') : 'Clima manual · toque p/ sincronizar';
+    this.lifeClimateBtnEl?.classList.toggle('is-auto', auto);
   }
 
   _setStatBar(valEl, barEl, pct) {
@@ -1132,6 +1178,7 @@ export class UIController {
   updateLifeStats(snapshot) {
     if (!snapshot) return;
     this._setStatBar(this.lifeHungerValEl, this.lifeHungerBarEl, snapshot.hunger);
+    this._setStatBar(this.lifeHydrationValEl, this.lifeHydrationBarEl, snapshot.hydration ?? 70);
     this._setStatBar(this.lifeEnergyValEl, this.lifeEnergyBarEl, snapshot.energy);
     this._setStatBar(this.lifeMoodValEl, this.lifeMoodBarEl, snapshot.mood);
     if (this.lifeSleepBtnEl) {

@@ -493,50 +493,77 @@ export class StageManager {
   _applyBedroomAtmosphere() {
     if (this.environmentMode !== 'bedroom') return;
     const isNight = this.timeOfDay === 'night';
+    const isDay = this.timeOfDay === 'day';
     const sleep = this.isSleeping;
+    const cloudy = Boolean(this.isCloudy || this.bedroom.rainEnabled);
 
     if (isNight) {
       this.scene.background.setHex(0x090c14);
       this.scene.fog.color.setHex(0x0a0e18);
-      this.scene.fog.density = 0.036;
-      this.scene.environmentIntensity = sleep ? 0.42 : 0.74;
+      this.scene.fog.density = cloudy ? 0.042 : 0.036;
+      this.scene.environmentIntensity = sleep ? 0.42 : (cloudy ? 0.68 : 0.74);
       if (this.hemiLight) {
         this.hemiLight.color.setHex(0x7e9bc4);
         this.hemiLight.groundColor.setHex(0x1d1c24);
-        this.hemiLight.intensity = sleep ? 0.24 : 0.56;
+        this.hemiLight.intensity = sleep ? 0.24 : (cloudy ? 0.50 : 0.56);
       }
       if (this.keyLight) {
         this.keyLight.color.setHex(0xa8c4ec);
-        this.keyLight.intensity = sleep ? 0.72 : 1.48;
+        this.keyLight.intensity = sleep ? 0.72 : (cloudy ? 1.28 : 1.48);
       }
       this.renderer.toneMappingExposure = sleep ? 0.82 : 1.00;
+    } else if (isDay) {
+      this.scene.background.setHex(0x242d3a);
+      this.scene.fog.color.setHex(0x242d3a);
+      this.scene.fog.density = cloudy ? 0.020 : 0.015;
+      this.scene.environmentIntensity = sleep ? 0.68 : (cloudy ? 1.08 : 1.28);
+      if (this.hemiLight) {
+        this.hemiLight.color.setHex(0xeef5ff);
+        this.hemiLight.groundColor.setHex(0x52483e);
+        this.hemiLight.intensity = sleep ? 0.44 : (cloudy ? 0.90 : 1.10);
+      }
+      if (this.keyLight) {
+        this.keyLight.color.setHex(0xf8fbff);
+        this.keyLight.intensity = sleep ? 1.32 : (cloudy ? 2.45 : 3.05);
+      }
+      this.renderer.toneMappingExposure = sleep ? 0.94 : (cloudy ? 1.10 : 1.18);
     } else {
       this.scene.background.setHex(0x161922);
       this.scene.fog.color.setHex(0x181c26);
-      this.scene.fog.density = 0.025;
-      this.scene.environmentIntensity = sleep ? 0.60 : 1.06;
+      this.scene.fog.density = cloudy ? 0.030 : 0.025;
+      this.scene.environmentIntensity = sleep ? 0.60 : (cloudy ? 0.96 : 1.06);
       if (this.hemiLight) {
         this.hemiLight.color.setHex(0xd8d6e4);
         this.hemiLight.groundColor.setHex(0x3b2f26);
-        this.hemiLight.intensity = sleep ? 0.36 : 0.84;
+        this.hemiLight.intensity = sleep ? 0.36 : (cloudy ? 0.76 : 0.84);
       }
       if (this.keyLight) {
         this.keyLight.color.setHex(0xffe4c4);
-        this.keyLight.intensity = sleep ? 1.12 : 2.50;
+        this.keyLight.intensity = sleep ? 1.12 : (cloudy ? 2.15 : 2.50);
       }
       this.renderer.toneMappingExposure = sleep ? 0.90 : 1.12;
     }
 
     this.bedroom.setTimeOfDay(this.timeOfDay);
+    this.bedroom.setCloudyFactor(Boolean(this.isCloudy));
     this.bedroom.setSleepDimming(sleep);
   }
 
   setBedroomTimeOfDay(mode) {
-    this.timeOfDay = mode === 'night' ? 'night' : 'dusk';
+    this.timeOfDay = mode === 'night' ? 'night' : mode === 'day' ? 'day' : 'dusk';
     if (this.environmentMode === 'bedroom') {
       this._applyBedroomAtmosphere();
     } else {
       this.bedroom.setTimeOfDay(this.timeOfDay);
+    }
+  }
+
+  setBedroomWeather({ isRaining = false, isCloudy = false } = {}) {
+    this.isCloudy = Boolean(isCloudy);
+    this.bedroom.setRainEnabled(Boolean(isRaining));
+    this.bedroom.setCloudyFactor(this.isCloudy);
+    if (this.environmentMode === 'bedroom') {
+      this._applyBedroomAtmosphere();
     }
   }
 

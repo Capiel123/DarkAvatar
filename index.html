@@ -224,10 +224,15 @@
 
     <!-- Bedroom Life Needs HUD (visible in Quarto mode — ultra clean mobile layout) -->
     <section id="life-hud" class="life-hud" hidden aria-label="Status e ações do quarto">
+      <button type="button" id="life-climate-btn" class="life-climate-strip" title="Sincronizar clima e horário reais"><span class="climate-dot"></span><span id="life-climate-text">Sincronizando horário...</span></button>
       <div class="life-stats">
         <div class="life-stat">
           <div class="life-stat-head"><span>Fome</span><span id="life-hunger-val">76%</span></div>
           <div class="life-bar"><div id="life-hunger-bar" class="life-bar-fill" style="width:76%"></div></div>
+        </div>
+        <div class="life-stat">
+          <div class="life-stat-head"><span>Água</span><span id="life-hydration-val">68%</span></div>
+          <div class="life-bar"><div id="life-hydration-bar" class="life-bar-fill is-water" style="width:68%"></div></div>
         </div>
         <div class="life-stat">
           <div class="life-stat-head"><span>Energia</span><span id="life-energy-val">82%</span></div>
@@ -241,6 +246,7 @@
 
       <div class="life-actions">
         <button type="button" id="life-feed-btn" class="life-btn">Comer</button>
+        <button type="button" id="life-drink-btn" class="life-btn is-drink">Beber</button>
         <button type="button" id="life-sleep-btn" class="life-btn">Dormir</button>
         <button type="button" id="life-talk-btn" class="life-btn">Falar</button>
       </div>
@@ -249,6 +255,14 @@
         <button type="button" class="life-food-opt" data-meal="ramen">Ramen</button>
         <button type="button" class="life-food-opt" data-meal="lanche">Lanche</button>
         <button type="button" class="life-food-opt" data-meal="cafe">Café</button>
+      </div>
+
+      <div id="life-drink-popover" class="life-food-popover life-drink-popover" hidden>
+        <button type="button" class="life-food-opt is-drink" data-drink="agua">Água</button>
+        <button type="button" class="life-food-opt is-drink" data-drink="agua_gas">Com gás</button>
+        <button type="button" class="life-food-opt is-drink" data-drink="cafe_gelado">Café gelado</button>
+        <button type="button" class="life-food-opt is-drink" data-drink="cha_mate">Mate</button>
+        <button type="button" class="life-food-opt is-drink" data-drink="energetico">Energético</button>
       </div>
     </section>
 

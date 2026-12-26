@@ -68,6 +68,46 @@ export class AvatarManager {
     this._qBlendTmp = new THREE.Quaternion();
     this._qId = new THREE.Quaternion();
     this._eSleepTmp = new THREE.Euler();
+
+    // Procedural drinking animation state & held prop (zero-alloc scratch math)
+    this.isDrinking = false;
+    this.drinkTime = 0.0;
+    this.drinkDuration = 3.8;
+    this.drinkBlend = 0.0;
+    this.currentDrinkId = 'agua';
+    this.drinkPropGroup = null;
+    this.drinkVariants = new Map();
+    this.onDrinkFinished = null;
+
+    this._dkPSh = new THREE.Vector3();
+    this._dkPEl = new THREE.Vector3();
+    this._dkPWr = new THREE.Vector3();
+    this._dkPHd = new THREE.Vector3();
+    this._dkRight = new THREE.Vector3();
+    this._dkUp = new THREE.Vector3();
+    this._dkFwd = new THREE.Vector3();
+    this._dkMouth = new THREE.Vector3();
+    this._dkBottleDir = new THREE.Vector3();
+    this._dkPSip = new THREE.Vector3();
+    this._dkPArc = new THREE.Vector3();
+    this._dkTgt = new THREE.Vector3();
+    this._dkToTgt = new THREE.Vector3();
+    this._dkToTgtN = new THREE.Vector3();
+    this._dkPole = new THREE.Vector3();
+    this._dkPerp = new THREE.Vector3();
+    this._dkElIk = new THREE.Vector3();
+    this._dkCurDir = new THREE.Vector3();
+    this._dkDesDir = new THREE.Vector3();
+    this._dkPropUp = new THREE.Vector3();
+    this._dkGripLocal = new THREE.Vector3(-0.72, 0.05, 0.69).normalize();
+    this._dkLocalY = new THREE.Vector3(0, 1, 0);
+    this._dkQDelta = new THREE.Quaternion();
+    this._dkQParent = new THREE.Quaternion();
+    this._dkQBone = new THREE.Quaternion();
+    this._dkQNew = new THREE.Quaternion();
+    this._dkQTarget = new THREE.Quaternion();
+    this._dkQSaved = new THREE.Quaternion();
+    this._dkEHead = new THREE.Euler();
   }
 
   _tuneMaterialEnv(mesh) {
@@ -837,6 +877,336 @@ export class AvatarManager {
     }
     addBreath('mixamorig:Spine1', breath * e);
     addBreath('mixamorig:Spine2', -breath * 0.65 * e);
+  }
+
+  _initDrinkProp() {
+    const rightHand = this._findMasterBone('mixamorig:RightHand');
+    if (!rightHand || this.drinkPropGroup) return;
+
+    const prop = new THREE.Group();
+    prop.name = 'DrinkProp';
+    prop.position.set(0.012, 0.105, -0.018);
+    // Align prop local +Y (mouthpiece) along the grip axis pointing out of the thumb side
+    prop.quaternion.setFromUnitVectors(this._dkLocalY, this._dkGripLocal);
+    prop.visible = false;
+
+    const makeBottleVariant = (glassColor, liqColor, capColor, labelColor, opacity = 0.48, heightScale = 1.0, radiusScale = 1.0) => {
+      const grp = new THREE.Group();
+      const pts = [
+        new THREE.Vector2(0.001, -0.095 * heightScale),
+        new THREE.Vector2(0.030 * radiusScale, -0.095 * heightScale),
+        new THREE.Vector2(0.032 * radiusScale, -0.082 * heightScale),
+        new THREE.Vector2(0.032 * radiusScale, 0.012 * heightScale),
+        new THREE.Vector2(0.025 * radiusScale, 0.038 * heightScale),
+        new THREE.Vector2(0.013 * radiusScale, 0.068 * heightScale),
+        new THREE.Vector2(0.013 * radiusScale, 0.092 * heightScale),
+        new THREE.Vector2(0.001, 0.092 * heightScale),
+      ];
+      const bGeo = new THREE.LatheGeometry(pts, 14);
+      const bMat = new THREE.MeshPhysicalMaterial({
+        color: glassColor,
+        transparent: opacity < 0.99,
+        opacity,
+        roughness: 0.10,
+        metalness: 0.06,
+        depthWrite: opacity >= 0.85,
+      });
+      grp.add(new THREE.Mesh(bGeo, bMat));
+
+      if (liqColor !== null) {
+        const lGeo = new THREE.CylinderGeometry(0.026 * radiusScale, 0.026 * radiusScale, 0.088 * heightScale, 12);
+        const lMat = new THREE.MeshStandardMaterial({
+          color: liqColor,
+          transparent: true,
+          opacity: 0.72,
+          roughness: 0.18,
+          emissive: liqColor,
+          emissiveIntensity: 0.18,
+        });
+        const liq = new THREE.Mesh(lGeo, lMat);
+        liq.position.y = -0.038 * heightScale;
+        grp.add(liq);
+      }
+
+      const lblGeo = new THREE.CylinderGeometry(0.0332 * radiusScale, 0.0332 * radiusScale, 0.040 * heightScale, 14, 1, true);
+      const lblMat = new THREE.MeshStandardMaterial({ color: labelColor, roughness: 0.45 });
+      const lbl = new THREE.Mesh(lblGeo, lblMat);
+      lbl.position.y = -0.032 * heightScale;
+      grp.add(lbl);
+
+      const capGeo = new THREE.CylinderGeometry(0.014 * radiusScale, 0.014 * radiusScale, 0.016 * heightScale, 12);
+      const capMat = new THREE.MeshStandardMaterial({ color: capColor, roughness: 0.35, metalness: capColor === 0xcbd5df ? 0.85 : 0.05 });
+      const cap = new THREE.Mesh(capGeo, capMat);
+      cap.position.y = 0.092 * heightScale;
+      grp.add(cap);
+      return grp;
+    };
+
+    const makeCanVariant = () => {
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.027, 0.027, 0.146, 14),
+        new THREE.MeshStandardMaterial({ color: 0x101216, roughness: 0.28, metalness: 0.84 }),
+      );
+      const band = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0278, 0.0278, 0.022, 14),
+        new THREE.MeshStandardMaterial({ color: 0x35e0ff, emissive: 0x0b7b99, emissiveIntensity: 0.55, roughness: 0.25 }),
+      );
+      band.position.y = 0.018;
+      const top = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.025, 0.026, 0.010, 14),
+        new THREE.MeshStandardMaterial({ color: 0xc2c8d1, roughness: 0.22, metalness: 0.92 }),
+      );
+      top.position.y = 0.074;
+      grp.add(body, band, top);
+      return grp;
+    };
+
+    const variants = {
+      agua: makeBottleVariant(0xd0ecff, 0x72c6f5, 0x2c8fd6, 0x18344c, 0.44, 1.0, 1.0),
+      agua_gas: makeBottleVariant(0x2f7d5e, 0x62bd96, 0xcbd5df, 0x112b21, 0.68, 0.98, 0.98),
+      cafe_gelado: makeBottleVariant(0x3b2316, null, 0x121215, 0xd8a26a, 0.96, 0.90, 0.95),
+      cha_mate: makeBottleVariant(0xb97728, 0xd99230, 0x1d4a30, 0x20321f, 0.82, 0.92, 0.95),
+      energetico: makeCanVariant(),
+    };
+
+    this.drinkVariants.clear();
+    for (const [id, meshGroup] of Object.entries(variants)) {
+      meshGroup.visible = id === 'agua';
+      meshGroup.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      prop.add(meshGroup);
+      this.drinkVariants.set(id, meshGroup);
+    }
+
+    rightHand.add(prop);
+    this.drinkPropGroup = prop;
+  }
+
+  startDrinking(drinkId = 'agua', onFinished = null) {
+    if (this.isSleeping || this.sleepBlend > 0.05) return false;
+    this.currentDrinkId = this.drinkVariants.has(drinkId) ? drinkId : 'agua';
+    for (const [id, grp] of this.drinkVariants.entries()) {
+      grp.visible = id === this.currentDrinkId;
+    }
+    this.drinkTime = 0.0;
+    this.isDrinking = true;
+    this.onDrinkFinished = typeof onFinished === 'function' ? onFinished : null;
+    return true;
+  }
+
+  cancelDrinking() {
+    this.isDrinking = false;
+    this.drinkTime = 0.0;
+    this.drinkBlend = 0.0;
+    this.onDrinkFinished = null;
+    if (this.drinkPropGroup) this.drinkPropGroup.visible = false;
+  }
+
+  _smoothstep(edge0, edge1, x) {
+    const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  _aimBoneWorld(bone, curDir, desDir, blend) {
+    if (curDir.lengthSq() < 1e-6 || desDir.lengthSq() < 1e-6) return;
+    this._dkQDelta.setFromUnitVectors(curDir, desDir);
+    bone.getWorldQuaternion(this._dkQBone);
+    bone.parent.getWorldQuaternion(this._dkQParent);
+    this._dkQTarget.copy(this._dkQParent).invert().multiply(this._dkQNew.copy(this._dkQDelta).multiply(this._dkQBone));
+    bone.quaternion.slerp(this._dkQTarget, blend);
+    bone.updateMatrixWorld(true);
+  }
+
+  /**
+   * Procedural 3.8s drinking animation using world-space 2-bone analytical IK on RightArm/RightForeArm/RightHand.
+   * Respects anticipation, curved arc lift, two natural sips with delayed head tilt, and slow-out release.
+   */
+  applyDrinkPose(dt) {
+    if (!this.isDrinking) {
+      if (this.drinkBlend > 0) this.drinkBlend = 0;
+      if (this.drinkPropGroup?.visible) this.drinkPropGroup.visible = false;
+      return;
+    }
+    if (this.isSleeping || this.sleepBlend > 0.05) {
+      this.cancelDrinking();
+      return;
+    }
+
+    const safeDt = Math.min(dt, 0.05);
+    this.drinkTime += safeDt;
+    const t = this.drinkTime;
+
+    if (t >= this.drinkDuration) {
+      const cb = this.onDrinkFinished;
+      this.cancelDrinking();
+      cb?.();
+      return;
+    }
+
+    const arm = this._findMasterBone('mixamorig:RightArm');
+    const foreArm = this._findMasterBone('mixamorig:RightForeArm');
+    const hand = this._findMasterBone('mixamorig:RightHand');
+    const head = this._findMasterBone('mixamorig:Head');
+    const neck = this._findMasterBone('mixamorig:Neck');
+    const spine2 = this._findMasterBone('mixamorig:Spine2');
+    if (!arm || !foreArm || !hand || !head) return;
+
+    if (this.drinkPropGroup) {
+      this.drinkPropGroup.visible = t >= 0.12 && t <= 3.56;
+    }
+
+    // Smooth blend curve: anticipation (0..0.35), lift (0.35..1.25), hold/sip (1.25..2.95), lower (2.95..3.8)
+    let armBlend = 0;
+    if (t < 0.35) {
+      armBlend = 0;
+    } else if (t < 1.25) {
+      armBlend = this._smoothstep(0.35, 1.25, t);
+    } else if (t < 2.95) {
+      armBlend = 1.0;
+    } else {
+      armBlend = 1.0 - this._smoothstep(2.95, 3.75, t);
+    }
+    this.drinkBlend = armBlend;
+
+    // Two-sip bottle tilt profile (radians)
+    let tiltRad = 0;
+    if (t >= 1.20 && t < 2.05) {
+      tiltRad = THREE.MathUtils.degToRad(44) * Math.sin(this._smoothstep(1.20, 2.05, t) * Math.PI * 0.85);
+    } else if (t >= 2.05 && t < 2.35) {
+      tiltRad = THREE.MathUtils.degToRad(16);
+    } else if (t >= 2.35 && t < 3.00) {
+      const k = this._smoothstep(2.35, 2.75, t) * (1.0 - this._smoothstep(2.75, 3.00, t));
+      tiltRad = THREE.MathUtils.degToRad(16) + THREE.MathUtils.degToRad(36) * k;
+    }
+
+    // Delayed head tilt back during sips (+0.08s overlap per animation principles)
+    let headBack = 0;
+    if (t >= 1.28 && t < 2.13) {
+      headBack = THREE.MathUtils.degToRad(11) * Math.sin(this._smoothstep(1.28, 2.13, t) * Math.PI * 0.88);
+    } else if (t >= 2.13 && t < 2.40) {
+      headBack = THREE.MathUtils.degToRad(4);
+    } else if (t >= 2.40 && t < 3.05) {
+      const k = this._smoothstep(2.40, 2.78, t) * (1.0 - this._smoothstep(2.78, 3.05, t));
+      headBack = THREE.MathUtils.degToRad(4) + THREE.MathUtils.degToRad(9) * k;
+    }
+
+    // Anticipation glance slightly right/down before lifting arm
+    let glanceYaw = 0;
+    let glancePitch = 0;
+    if (t < 0.85) {
+      const g = this._smoothstep(0.0, 0.32, t) * (1.0 - this._smoothstep(0.45, 0.85, t));
+      glanceYaw = THREE.MathUtils.degToRad(-12) * g;
+      glancePitch = THREE.MathUtils.degToRad(8) * g;
+    }
+
+    if (neck && (Math.abs(headBack) > 1e-4 || Math.abs(glanceYaw) > 1e-4)) {
+      this._dkEHead.set(-headBack * 0.35 + glancePitch * 0.35, glanceYaw * 0.35, 0, 'XYZ');
+      this._dkQDelta.setFromEuler(this._dkEHead);
+      neck.quaternion.multiply(this._dkQDelta);
+    }
+    if (Math.abs(headBack) > 1e-4 || Math.abs(glanceYaw) > 1e-4) {
+      this._dkEHead.set(-headBack * 0.65 + glancePitch * 0.65, glanceYaw * 0.65, 0, 'XYZ');
+      this._dkQDelta.setFromEuler(this._dkEHead);
+      head.quaternion.multiply(this._dkQDelta);
+    }
+    if (spine2 && armBlend > 0.001) {
+      this._dkEHead.set(-THREE.MathUtils.degToRad(2.5) * armBlend, 0, 0, 'XYZ');
+      this._dkQDelta.setFromEuler(this._dkEHead);
+      spine2.quaternion.multiply(this._dkQDelta);
+    }
+
+    if (armBlend <= 0.002) return;
+
+    this.root.updateMatrixWorld(true);
+    arm.getWorldPosition(this._dkPSh);
+    foreArm.getWorldPosition(this._dkPEl);
+    hand.getWorldPosition(this._dkPWr);
+    head.getWorldPosition(this._dkPHd);
+
+    const L1 = this._dkPSh.distanceTo(this._dkPEl);
+    const L2 = this._dkPEl.distanceTo(this._dkPWr);
+
+    const qRoot = this.root.quaternion;
+    this._dkRight.set(-1, 0, 0).applyQuaternion(qRoot).normalize();
+    this._dkUp.set(0, 1, 0).applyQuaternion(qRoot).normalize();
+    this._dkFwd.set(0, 0, 1).applyQuaternion(qRoot).normalize();
+
+    // Mouth position in world space (face forward along +Z in avatar space)
+    this._dkMouth.copy(this._dkPHd)
+      .addScaledVector(this._dkUp, 0.035)
+      .addScaledVector(this._dkFwd, 0.125);
+
+    // Desired bottle +Y direction (tilts gently back toward mouth)
+    const cosT = Math.cos(tiltRad);
+    const sinT = Math.sin(tiltRad);
+    this._dkBottleDir.set(0, 0, 0)
+      .addScaledVector(this._dkUp, cosT)
+      .addScaledVector(this._dkFwd, -sinT)
+      .addScaledVector(this._dkRight, -0.10 * sinT)
+      .normalize();
+
+    // Target wrist position keeping ~2-3cm clearance in front of lips
+    this._dkPSip.copy(this._dkMouth)
+      .addScaledVector(this._dkBottleDir, -0.145)
+      .addScaledVector(this._dkRight, 0.025)
+      .addScaledVector(this._dkFwd, 0.04);
+
+    // Curved arc waypoint outward & forward so forearm clears torso/shirt naturally
+    const arcEnv = Math.sin(armBlend * Math.PI);
+    this._dkTgt.copy(this._dkPSip)
+      .addScaledVector(this._dkRight, 0.13 * arcEnv)
+      .addScaledVector(this._dkFwd, 0.10 * arcEnv)
+      .addScaledVector(this._dkUp, -0.05 * arcEnv);
+
+    // Law-of-cosines 2-bone elbow placement
+    this._dkToTgt.subVectors(this._dkTgt, this._dkPSh);
+    const rawD = this._dkToTgt.length();
+    const minD = Math.max(0.08, Math.abs(L1 - L2) + 0.02);
+    const maxD = Math.max(minD + 0.02, L1 + L2 - 0.015);
+    const d = THREE.MathUtils.clamp(rawD, minD, maxD);
+    this._dkToTgtN.copy(this._dkToTgt).multiplyScalar(1 / Math.max(rawD, 1e-5));
+
+    const cosA = THREE.MathUtils.clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+    const along = L1 * cosA;
+    const h = Math.sqrt(Math.max(0, L1 * L1 - along * along));
+
+    // Pole vector: elbow slightly outward, down, and forward (reserved natural posture)
+    this._dkPole.set(0, 0, 0)
+      .addScaledVector(this._dkRight, 0.65)
+      .addScaledVector(this._dkUp, -0.58)
+      .addScaledVector(this._dkFwd, 0.48)
+      .normalize();
+    this._dkPerp.copy(this._dkPole).addScaledVector(this._dkToTgtN, -this._dkPole.dot(this._dkToTgtN));
+    if (this._dkPerp.lengthSq() < 1e-5) {
+      this._dkPerp.copy(this._dkRight);
+    } else {
+      this._dkPerp.normalize();
+    }
+
+    this._dkElIk.copy(this._dkPSh)
+      .addScaledVector(this._dkToTgtN, along)
+      .addScaledVector(this._dkPerp, h);
+
+    // Rotate upper arm toward IK elbow
+    this._dkCurDir.subVectors(this._dkPEl, this._dkPSh).normalize();
+    this._dkDesDir.subVectors(this._dkElIk, this._dkPSh).normalize();
+    this._aimBoneWorld(arm, this._dkCurDir, this._dkDesDir, armBlend);
+
+    // Refresh elbow & wrist positions then rotate forearm toward target wrist
+    arm.getWorldPosition(this._dkPSh);
+    foreArm.getWorldPosition(this._dkPEl);
+    hand.getWorldPosition(this._dkPWr);
+    this._dkCurDir.subVectors(this._dkPWr, this._dkPEl).normalize();
+    this._dkDesDir.subVectors(this._dkTgt, this._dkPEl).normalize();
+    this._aimBoneWorld(foreArm, this._dkCurDir, this._dkDesDir, armBlend);
+
+    // Orient wrist so the bottle prop's world +Y aligns smoothly with bottleDir
+    if (this.drinkPropGroup) {
+      hand.updateMatrixWorld(true);
+      this.drinkPropGroup.getWorldQuaternion(this._dkQSaved);
+      this._dkPropUp.set(0, 1, 0).applyQuaternion(this._dkQSaved).normalize();
+      this._aimBoneWorld(hand, this._dkPropUp, this._dkBottleDir, armBlend);
+    }
   }
 
   update(dt) {

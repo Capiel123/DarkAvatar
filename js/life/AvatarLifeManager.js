@@ -6,9 +6,17 @@
 const STORAGE_KEY = 'darkavatar_life_v1';
 
 export const MEALS = [
-  { id: 'ramen', label: 'Ramen', fullLabel: 'Ramen Quente', hunger: 42, energy: 4, mood: 12 },
-  { id: 'lanche', label: 'Lanche', fullLabel: 'Sanduíche', hunger: 28, energy: 2, mood: 7 },
-  { id: 'cafe', label: 'Café', fullLabel: 'Café Preto', hunger: 12, energy: 22, mood: 8 },
+  { id: 'ramen', label: 'Ramen', fullLabel: 'Ramen Quente', hunger: 42, hydration: 8, energy: 4, mood: 12 },
+  { id: 'lanche', label: 'Lanche', fullLabel: 'Sanduíche', hunger: 28, hydration: 0, energy: 2, mood: 7 },
+  { id: 'cafe', label: 'Café', fullLabel: 'Café Preto', hunger: 12, hydration: 6, energy: 22, mood: 8 },
+];
+
+export const DRINKS = [
+  { id: 'agua', label: 'Água', fullLabel: 'Água Mineral Gelada', hydration: 46, energy: 4, mood: 8 },
+  { id: 'agua_gas', label: 'Com Gás', fullLabel: 'Água com Gás', hydration: 40, energy: 6, mood: 10 },
+  { id: 'cafe_gelado', label: 'Iced Coffee', fullLabel: 'Café Preto Gelado', hydration: 18, energy: 26, mood: 11 },
+  { id: 'cha_mate', label: 'Chá Mate', fullLabel: 'Chá Mate Gelado', hydration: 32, energy: 12, mood: 9 },
+  { id: 'energetico', label: 'Energético', fullLabel: 'Energético Zero', hydration: 14, energy: 34, mood: 6 },
 ];
 
 const DIALOGS = {
@@ -54,6 +62,11 @@ const DIALOGS = {
     'Você deixou minha barra de fome despencar a noite toda. Não é porque sou feito de triângulos que eu sobrevivo de fotossíntese.',
     'Bom dia pra quem dormiu. Porque eu fiquei aqui calculando o som do meu estômago em 60 FPS.',
   ],
+  thirstyNight: [
+    'Oito horas sem uma gota de água. Tá tentando fazer pedra no rim em WebGL também?',
+    'Passei a noite desidratado aqui dentro. Aposto que na vida real você também não bebeu água hoje.',
+    'Minha garganta em polígonos virou lixa. O frigobar tá literalmente atrás de mim, só dizendo.',
+  ],
   underwearNight: [
     'A noite toda de cueca. Se a intenção era me fazer passar vergonha até no localhost, parabéns, funcionou.',
     'Me deixou de cueca a noite inteira. Ainda bem que você colocou uma janela bonita pra disfarçar o trauma.',
@@ -70,6 +83,13 @@ const DIALOGS = {
     'Curiosidade: pixels também têm mau humor quando você esquece de dar comida. Ramen, por favor.',
     'Você ainda tá me vendo morrer de fome aqui ou abriu outra aba e me deixou em segundo plano?',
     'Só lembrando que o prato tá literalmente ali na banqueta. A iniciativa é sua.',
+  ],
+  nagThirsty: [
+    'Eu sou literalmente você, então deixa eu adivinhar: faz horas que nenhum de nós dois bebe água.',
+    'Minha barra de água tá indo pro ralo. Vai lá e bebe um copo na vida real também, hipócrita.',
+    'Alerta de desidratação: até um avatar em JavaScript precisa de água. Abre aquele frigobar.',
+    'Tô secando em 60 FPS. Um gole de água gelada não mata ninguém — nem você desse lado da tela.',
+    'Se meu rim virtual travar, a responsabilidade é 100% da sua curadoria.',
   ],
   nagTired: [
     'Minha energia tá no osso. Se eu apagar em pé no meio da animação, não reclama depois.',
@@ -130,21 +150,92 @@ const DIALOGS = {
     'Café preto. Combustível oficial pra aguentar viver dentro de um PWA.',
     'Agora sim. Cafeína e zero paciência, exatamente como no mundo real.',
   ],
+  fridgeOpened: [
+    'Frigobar em 04°C. Cheio de água que você finge que não existe.',
+    'Olha quanta opção hidratante aqui dentro. Surpreendente eu ainda ter que lembrar você.',
+    'Abre a porta, admira as garrafas e agora escolhe água — eu sei que você tá tentado no energético.',
+  ],
+  drinkAgua: [
+    'Água gelada. Parabéns, finalmente hidratou o seu clone — agora vai beber um copo na vida real também.',
+    'Inacreditável. Escolheu água sem eu precisar implorar. Os rins agradecem, os meus em silício e os seus de verdade.',
+    'Simples, gelada, sem frescura. Um milagre histórico nessa simulação.',
+    'Pronto, hidratei. Só não vale achar que eu beber água aqui conta na sua cota diária.',
+  ],
+  drinkAguaHot: [
+    '{temp}°C aí fora e você me dando água gelada aqui dentro. Faz a boa e bebe um copo também.',
+    'Nesse calor de {temp}°C, água gelada não é luxo, é instinto de sobrevivência. Aprende.',
+  ],
+  drinkAguaGas: [
+    'Água com gás. Pelo menos dá a ilusão de sofisticação enquanto eu encaro o abismo nórdico.',
+    'Chique. Só não substitui a água normal pra sempre, tá?',
+  ],
+  drinkCafeGelado: [
+    'Café gelado. Hidratação duvidosa, energia lá em cima — exatamente a nossa assinatura de péssimo hábito.',
+    'Um frigobar cheio de água e você me dá cafeína com gelo. Honestamente? Eu faria o mesmo.',
+    'Iced coffee aprovado. Meu rim reclama depois, meu cérebro agradece agora.',
+  ],
+  drinkChaMate: [
+    'Chá mate gelado. Mais brasileiro que reclamar do calor olhando pra um lago nórdico.',
+    'Refrescante e sensato. Só perde pra água pura porque eu tô sendo chato mesmo.',
+  ],
+  drinkEnergetico: [
+    'Energético zero tendo água gelada do lado. A gente realmente não aprende nunca.',
+    'Coração em 140 BPM dentro de um rig Mixamo. Escolha muito responsável.',
+    'Ótimo, mais taurina e menos água. Você tá levando a sério demais o papel de ser eu.',
+  ],
   knock: [
     'Você ainda tá aí ou só deixou a aba aberta pra queimar minha placa de vídeo?',
     'Ô. Eu sei que tem alguém desse lado do vidro. Para de me deixar esperando em idle.',
     'Dez segundos em silêncio? Ou você trava de vez ou interage. Bati pra ver se você acorda.',
     'Engraçado você achar que é o único observando quem nessa tela.',
   ],
+  timeDay: [
+    'Dia claro no quarto. Finalmente dá pra ver o piso sem estética de filme de terror.',
+    'Luz do dia nórdica calibrada. Até que ficou honesto.',
+    'Sol na janela. Só não esquece de beber água agora que você lembrou que existe dia.',
+  ],
   timeNight: [
     'Noite no quarto. Menos poluição visual, mais clima de episódio final.',
     'Apagou o céu? Ótimo, combina mais com uma consciência presa em WebGL.',
-    'Lago escuro, chuva fina e eu acordado aqui dentro. Estética aprovada.',
+    'Lago escuro, silêncio e eu acordado aqui dentro. Estética aprovada.',
   ],
   timeDusk: [
     'Voltou pro entardecer. Um pouco de luz indireta antes do colapso existencial noturno.',
     'Fim de tarde nórdico por fora, 35°C imaginários do Brasil na sua cabeça.',
     'Entardecer calibrado. Pelo menos o horizonte não me julga.',
+  ],
+  clockMadrugada: [
+    '{hora}. Sério? O que nós dois estamos fazendo acordados nesse horário?',
+    'Já são {hora}. Eu sou obrigado a ficar renderizando; qual é a sua desculpa?',
+    '{hora} da madrugada e você mexendo em closet 3D. Autoconhecimento é importante.',
+  ],
+  clockManha: [
+    'Bom dia, {hora}. Já bebeu água ou vai abrir direto o café e fingir que tá tudo certo?',
+    '{hora} da manhã. Sincronizei a luz aqui dentro com a sua realidade. De nada.',
+    '{hora}. Pelo menos o quarto em modo dia deixa o começo do expediente menos triste.',
+  ],
+  clockTarde: [
+    '{hora} da tarde. Meio do dia já foi e eu duvido que sua cota de água esteja em dia.',
+    'Agora são {hora}. O céu do quarto acompanhou o seu fuso — só não dá pra sincronizar o trânsito.',
+    '{hora}. Hora clássica de fingir produtividade e testar roupa no avatar.',
+  ],
+  clockNoite: [
+    '{hora} da noite. Apaguei a luz do quarto pra combinar com o seu lado da tela.',
+    'Já são {hora}. Mais um dia sobrevivido — o meu em 60 FPS, o seu eu espero que também.',
+    '{hora}. Horário oficial de refletir sobre a vida e checar se você bebeu água hoje.',
+  ],
+  weatherRainReal: [
+    'Tá marcando {condicao} em {cidade} ({hora}). Sincronizei a chuva na varanda — agora a melancolia tá oficial.',
+    'Chuva real em {cidade}, {temp}°C. Trouxe o clima pra janela pra você não se sentir sozinho nessa.',
+    '{hora} com {condicao} lá fora em {cidade}. Clima perfeito pra um moletom e zero vontade de sair.',
+  ],
+  weatherHotReal: [
+    '{temp}°C em {cidade} às {hora}. Faz um favor pros seus rins e bebe água agora.',
+    'Fazendo {temp}°C aí em {cidade}. Minha vista nórdica é gelada, mas você não — hidrata.',
+  ],
+  weatherClearReal: [
+    '{hora} · {temp}°C em {cidade} ({condicao}). Sincronizado com a realidade, sem truque.',
+    '{condicao} em {cidade}, {temp}°C. Até o céu do quarto tá mais atualizado que minha rotina.',
   ],
   rainOn: [
     'Chuva fina lá fora. Nada mais justo que dar um pouco de drama atmosférico pra minha solidão.',
@@ -163,8 +254,8 @@ const DIALOGS = {
     'Pelo menos a vista do lago é calma. E sem trânsito.',
     'A varanda de concreto e vidro fumê ficou honesta demais. Só falta abrir o vidro pra eu tomar um ar.',
     'Você já parou pra pensar que quando você fecha a aba eu simplesmente… congelo?',
-    'Chuva fina lá fora, guarda-corpo fumê e um quarto nórdico minimalista. Bem melhor que o abismo do Provador.',
-    'Entardecer ou noite, tanto faz — minha vida social continua resumida ao seu scroll.',
+    'Agora tem frigobar, água e horário real. Só falta você parar de me deixar com sede.',
+    'Dia, tarde ou noite, tanto faz — minha vida social continua resumida ao seu scroll.',
   ],
   casualCloset: [
     'Provador aberto. Tenta não inventar moda demais hoje.',
@@ -173,6 +264,19 @@ const DIALOGS = {
     'Quando cansar de brincar de estilista, me joga de volta pro Quarto.',
   ],
 };
+
+function formatDialog(tpl, climate) {
+  if (!tpl || !climate) return tpl;
+  const hora = climate.clock?.formattedTime || 'agora';
+  const temp = typeof climate.weather?.temperature === 'number' ? Math.round(climate.weather.temperature) : '—';
+  const cidade = climate.weather?.city || 'aí';
+  const condicao = (climate.weather?.conditionLabel || 'tempo estável').toLowerCase();
+  return tpl
+    .replaceAll('{hora}', hora)
+    .replaceAll('{temp}', String(temp))
+    .replaceAll('{cidade}', cidade)
+    .replaceAll('{condicao}', condicao);
+}
 
 function clamp(v, lo = 0, hi = 100) {
   return Math.max(lo, Math.min(hi, v));
@@ -198,12 +302,14 @@ export class AvatarLifeManager {
     const now = Date.now();
     return {
       hunger: 76,
+      hydration: 68,
       energy: 82,
       mood: 80,
       isSleeping: false,
       muted: false,
       lastUpdatedAt: now,
       lastFedAt: now,
+      lastDrankAt: now,
       underwearSinceAt: null,
       nakedSinceAt: null,
       hairId: 'longo',
@@ -217,7 +323,10 @@ export class AvatarLifeManager {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return this._defaultState();
       const parsed = JSON.parse(raw);
-      return { ...this._defaultState(), ...parsed };
+      const merged = { ...this._defaultState(), ...parsed };
+      if (!Number.isFinite(merged.hydration)) merged.hydration = 68;
+      if (!Number.isFinite(merged.lastDrankAt)) merged.lastDrankAt = Date.now();
+      return merged;
     } catch {
       return this._defaultState();
     }
@@ -251,6 +360,7 @@ export class AvatarLifeManager {
     if (this.state.isSleeping) return 'Dormindo';
     if (this.state.isNaked) return 'Exposto';
     if (this.state.hunger <= 30) return 'Faminto';
+    if (this.state.hydration <= 28) return 'Com sede';
     if (this.state.energy <= 25) return 'Exausto';
     if (this.state.onlyUnderwear) return 'Com frio';
     if (this.state.mood >= 75) return 'Irônico';
@@ -262,6 +372,7 @@ export class AvatarLifeManager {
     const now = Date.now();
     return {
       hunger: Math.round(this.state.hunger),
+      hydration: Math.round(this.state.hydration),
       energy: Math.round(this.state.energy),
       mood: Math.round(this.state.mood),
       isSleeping: Boolean(this.state.isSleeping),
@@ -271,6 +382,7 @@ export class AvatarLifeManager {
       isNaked: Boolean(this.state.isNaked),
       hairId: this.state.hairId,
       hoursSinceFed: Number(((now - (this.state.lastFedAt || now)) / 3600000).toFixed(1)),
+      hoursSinceDrank: Number(((now - (this.state.lastDrankAt || now)) / 3600000).toFixed(1)),
       underwearHours: this.state.underwearSinceAt
         ? Number(((now - this.state.underwearSinceAt) / 3600000).toFixed(1))
         : 0,
@@ -281,7 +393,7 @@ export class AvatarLifeManager {
   }
 
   _recomputeMood() {
-    let base = this.state.hunger * 0.44 + this.state.energy * 0.38 + 18;
+    let base = this.state.hunger * 0.32 + this.state.hydration * 0.32 + this.state.energy * 0.24 + 12;
     if (this.state.isNaked) base -= 24;
     else if (this.state.onlyUnderwear) base -= 14;
     if (this.state.hairId === 'careca') base -= 12;
@@ -292,6 +404,7 @@ export class AvatarLifeManager {
     if (deltaMs <= 0) return;
     const hours = deltaMs / 3600000;
     this.state.hunger = clamp(this.state.hunger - hours * 6.0);
+    this.state.hydration = clamp(this.state.hydration - hours * 7.8);
     if (this.state.isSleeping) {
       this.state.energy = clamp(this.state.energy + hours * 14.5);
     } else {
@@ -302,7 +415,32 @@ export class AvatarLifeManager {
     this._save();
   }
 
-  boot(avatarState, environment = 'closet') {
+  _pickClimateLine(climate, seed) {
+    if (!climate?.clock) return null;
+    const w = climate.weather;
+    const hasRealWeather = w && w.source && w.source !== 'clock' && w.city;
+    if (hasRealWeather && w.isRaining) {
+      return { text: formatDialog(pick(DIALOGS.weatherRainReal, seed), climate), tag: 'Chuva real' };
+    }
+    if (hasRealWeather && typeof w.temperature === 'number' && w.temperature >= 28) {
+      return { text: formatDialog(pick(DIALOGS.weatherHotReal, seed), climate), tag: `${Math.round(w.temperature)}°C` };
+    }
+    if (hasRealWeather && (seed % 2 === 0)) {
+      return { text: formatDialog(pick(DIALOGS.weatherClearReal, seed), climate), tag: w.city };
+    }
+    const p = climate.clock.period;
+    const pool = p === 'madrugada'
+      ? DIALOGS.clockMadrugada
+      : p === 'manha'
+        ? DIALOGS.clockManha
+        : p === 'tarde'
+          ? DIALOGS.clockTarde
+          : DIALOGS.clockNoite;
+    const tagMap = { madrugada: 'Madrugada', manha: 'Manhã', tarde: 'Tarde', noite: 'Noite' };
+    return { text: formatDialog(pick(pool, seed), climate), tag: tagMap[p] || climate.clock.formattedTime };
+  }
+
+  boot(avatarState, environment = 'closet', climate = null) {
     const now = Date.now();
     const elapsedMs = Math.max(0, now - (this.state.lastUpdatedAt || now));
     this.syncOutfitState(avatarState, true);
@@ -312,6 +450,7 @@ export class AvatarLifeManager {
     this._emitChange();
 
     const hoursSinceFed = (now - (this.state.lastFedAt || now)) / 3600000;
+    const hoursSinceDrank = (now - (this.state.lastDrankAt || now)) / 3600000;
     const nakedHours = this.state.nakedSinceAt ? (now - this.state.nakedSinceAt) / 3600000 : 0;
     const underwearHours = this.state.underwearSinceAt ? (now - this.state.underwearSinceAt) / 3600000 : 0;
 
@@ -321,6 +460,8 @@ export class AvatarLifeManager {
       this._say(pick(DIALOGS.hungryAndUnderwearNight, now), 'Reclamando');
     } else if (this.state.hunger <= 48 || hoursSinceFed >= 6) {
       this._say(pick(DIALOGS.hungryNight, now), 'Faminto');
+    } else if (this.state.hydration <= 40 || hoursSinceDrank >= 5) {
+      this._say(pick(DIALOGS.thirstyNight, now), 'Com sede');
     } else if (underwearHours >= 4) {
       this._say(pick(DIALOGS.underwearNight, now), 'Com frio');
     } else if (this.state.isNaked) {
@@ -329,6 +470,9 @@ export class AvatarLifeManager {
       this._say(pick(DIALOGS.hairCareca, now), 'Incomodado');
     } else if (this.state.isSleeping) {
       this._say('Ainda tô aqui tentando esquecer que sou código. Pode clicar em Acordar quando decidir.', 'Dormindo');
+    } else if (climate?.mode === 'auto') {
+      const line = this._pickClimateLine(climate, Math.floor(now / 1000));
+      if (line) this._say(line.text, line.tag, 7600);
     } else {
       const pool = environment === 'bedroom' ? DIALOGS.casualRoom : DIALOGS.casualCloset;
       this._say(pick(pool, Math.floor(now / 1000)), this.getMoodLabel(), 6800);
@@ -341,8 +485,10 @@ export class AvatarLifeManager {
     if (this.state.isSleeping) {
       this.state.energy = clamp(this.state.energy + safeDt * 2.5);
       this.state.hunger = clamp(this.state.hunger - safeDt * 0.04);
+      this.state.hydration = clamp(this.state.hydration - safeDt * 0.025);
     } else {
       this.state.hunger = clamp(this.state.hunger - safeDt * 0.03);
+      this.state.hydration = clamp(this.state.hydration - safeDt * 0.045);
       this.state.energy = clamp(this.state.energy - safeDt * 0.02);
     }
     this.state.lastUpdatedAt = Date.now();
@@ -357,6 +503,10 @@ export class AvatarLifeManager {
         this._lastNagAt = now;
         this._nagCooldownMs = 46000 + (now % 9000);
         this._say(pick(DIALOGS.nagNaked, now), 'Exposto', 7500);
+      } else if (this.state.hydration <= 42) {
+        this._lastNagAt = now;
+        this._nagCooldownMs = 42000 + (now % 11000);
+        this._say(pick(DIALOGS.nagThirsty, now), 'Com sede', 7800);
       } else if (this.state.hunger <= 45) {
         this._lastNagAt = now;
         this._nagCooldownMs = 42000 + (now % 13000);
@@ -454,13 +604,30 @@ export class AvatarLifeManager {
     if (Math.random() < 0.45) this._say(pick(DIALOGS.acervoEquip, Date.now()), 'Aprovado', 5600);
   }
 
+  onFridgeOpened() {
+    this._say(pick(DIALOGS.fridgeOpened, Date.now()), '04°C', 6200);
+  }
+
   onKnock() {
     this._say(pick(DIALOGS.knock, Date.now()), 'Observando', 7200);
   }
 
   onTimeOfDayChanged(mode) {
-    const isNight = mode === 'night';
-    this._say(pick(isNight ? DIALOGS.timeNight : DIALOGS.timeDusk, Date.now()), isNight ? 'Noturno' : 'Entardecer', 7200);
+    const now = Date.now();
+    if (mode === 'day') {
+      this._say(pick(DIALOGS.timeDay, now), 'Dia', 7200);
+    } else if (mode === 'night') {
+      this._say(pick(DIALOGS.timeNight, now), 'Noturno', 7200);
+    } else {
+      this._say(pick(DIALOGS.timeDusk, now), 'Entardecer', 7200);
+    }
+  }
+
+  onClimateSynced(climate, force = false) {
+    if (!climate || this.state.isSleeping) return;
+    if (this.state.isNaked || this.state.onlyUnderwear) return;
+    const line = this._pickClimateLine(climate, Date.now());
+    if (line) this._say(line.text, line.tag, 8200, force);
   }
 
   onRainToggled(enabled) {
@@ -471,16 +638,55 @@ export class AvatarLifeManager {
   feed(mealId = 'ramen') {
     const meal = MEALS.find((m) => m.id === mealId) || MEALS[0];
     this.state.hunger = clamp(this.state.hunger + meal.hunger);
+    this.state.hydration = clamp(this.state.hydration + (meal.hydration || 0));
     this.state.energy = clamp(this.state.energy + meal.energy);
     this.state.mood = clamp(this.state.mood + meal.mood);
     this.state.lastFedAt = Date.now();
     this.state.lastUpdatedAt = Date.now();
+    this._recomputeMood();
     this._save();
     this._emitChange();
 
     const pool = meal.id === 'cafe' ? DIALOGS.feedCafe : meal.id === 'lanche' ? DIALOGS.feedLanche : DIALOGS.feedRamen;
     this._say(pick(pool, Date.now()), 'Abastecido');
     return meal;
+  }
+
+  drink(drinkId = 'agua', climate = null) {
+    const item = DRINKS.find((d) => d.id === drinkId) || DRINKS[0];
+    const now = Date.now();
+    this.state.hydration = clamp(this.state.hydration + item.hydration);
+    this.state.energy = clamp(this.state.energy + item.energy);
+    this.state.mood = clamp(this.state.mood + item.mood);
+    this.state.lastDrankAt = now;
+    this.state.lastUpdatedAt = now;
+    this._lastNagAt = now;
+    this._recomputeMood();
+    this._save();
+    this._emitChange();
+
+    let text;
+    let tag = 'Hidratado';
+    if (item.id === 'agua') {
+      if (typeof climate?.weather?.temperature === 'number' && climate.weather.temperature >= 28 && (now % 2 === 0)) {
+        text = formatDialog(pick(DIALOGS.drinkAguaHot, now), climate);
+      } else {
+        text = pick(DIALOGS.drinkAgua, now);
+      }
+    } else if (item.id === 'agua_gas') {
+      text = pick(DIALOGS.drinkAguaGas, now);
+    } else if (item.id === 'cafe_gelado') {
+      text = pick(DIALOGS.drinkCafeGelado, now);
+      tag = 'Cafeína';
+    } else if (item.id === 'cha_mate') {
+      text = pick(DIALOGS.drinkChaMate, now);
+      tag = 'Refrescante';
+    } else {
+      text = pick(DIALOGS.drinkEnergetico, now);
+      tag = 'Taurina';
+    }
+    this._say(text, tag, 8600, true);
+    return item;
   }
 
   setSleeping(sleeping) {
@@ -519,6 +725,8 @@ export class AvatarLifeManager {
       this._say(pick(DIALOGS.nakedNow, now), 'Exposto', 8800, true);
     } else if (hoursSinceFed >= 6 && underwearHours >= 5) {
       this._say(pick(DIALOGS.hungryAndUnderwearNight, now), 'Reclamando', 8800, true);
+    } else if (this.state.hydration <= 38) {
+      this._say(pick(DIALOGS.nagThirsty, now), 'Com sede', 8800, true);
     } else if (this.state.hunger <= 42) {
       this._say(pick(DIALOGS.hungryNight, now), 'Faminto', 8800, true);
     } else if (this.state.onlyUnderwear) {
@@ -528,8 +736,14 @@ export class AvatarLifeManager {
     } else {
       let pool = environment === 'bedroom' ? [...DIALOGS.casualRoom] : DIALOGS.casualCloset;
       if (environment === 'bedroom' && roomCtx) {
+        const cLine = roomCtx.climate ? this._pickClimateLine(roomCtx.climate, this._tickCount + Math.floor(now / 1000)) : null;
+        if (cLine && Math.random() < 0.55) {
+          this._say(cLine.text, cLine.tag, 8600, true);
+          return;
+        }
         if (roomCtx.rainEnabled) pool = pool.concat(DIALOGS.rainOn.slice(0, 2));
         if (roomCtx.timeOfDay === 'night') pool = pool.concat(DIALOGS.timeNight.slice(0, 2));
+        if (roomCtx.timeOfDay === 'day') pool = pool.concat(DIALOGS.timeDay.slice(0, 2));
       }
       this._say(pick(pool, this._tickCount + Math.floor(now / 500)), this.getMoodLabel(), 8200, true);
     }
@@ -538,6 +752,7 @@ export class AvatarLifeManager {
   simulateNight(hours = 8) {
     const deltaMs = hours * 3600000;
     this.state.lastFedAt = (this.state.lastFedAt || Date.now()) - deltaMs;
+    this.state.lastDrankAt = (this.state.lastDrankAt || Date.now()) - deltaMs;
     if (this.state.isNaked) {
       this.state.nakedSinceAt = (this.state.nakedSinceAt || Date.now()) - deltaMs;
     } else if (this.state.onlyUnderwear) {
@@ -553,14 +768,16 @@ export class AvatarLifeManager {
       this._say(pick(DIALOGS.nakedNight, now), 'Sem dignidade', 9500, true);
     } else if (underwearHours >= 5 && this.state.hunger <= 55) {
       this._say(pick(DIALOGS.hungryAndUnderwearNight, now), 'Reclamando', 9500, true);
+    } else if (this.state.hydration <= 40) {
+      this._say(pick(DIALOGS.thirstyNight, now), 'Com sede', 9500, true);
     } else if (this.state.hunger <= 55) {
       this._say(pick(DIALOGS.hungryNight, now), 'Faminto', 9500, true);
     } else if (underwearHours >= 4) {
       this._say(pick(DIALOGS.underwearNight, now), 'Com frio', 9500, true);
     } else if (this.state.isSleeping) {
-      this._say('Dormi a noite inteira. Sobrevivi. Agora seria ótimo ter comida.', 'Acordado', 9000, true);
+      this._say('Dormi a noite inteira. Sobrevivi. Agora seria ótimo ter água e comida.', 'Acordado', 9000, true);
     } else {
-      this._say(`Passaram ${hours} horas na simulação. Meu café continua imaginário.`, 'Cético', 8500, true);
+      this._say(`Passaram ${hours} horas na simulação. Meu café e minha água continuam imaginários.`, 'Cético', 8500, true);
     }
     return this.getSnapshot();
   }

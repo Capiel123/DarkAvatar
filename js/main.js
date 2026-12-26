@@ -10,6 +10,7 @@ import { AnimationManager } from './avatar/AnimationManager.js';
 import { ThumbnailRenderer } from './closet/ThumbnailRenderer.js';
 import { UIController } from './ui/UIController.js';
 import { AvatarLifeManager } from './life/AvatarLifeManager.js';
+import { WeatherSyncManager } from './env/WeatherSyncManager.js';
 
 const UPDATE_LOG_KEY = 'darkavatar_update_log';
 
@@ -103,7 +104,7 @@ function registerPWA(onLogEvent = () => {}) {
 }
 
 async function boot() {
-  let appVersion = 'V3.1';
+  let appVersion = 'V3.2';
   let ui;
   const logUpdate = (eventText) => {
     const list = appendUpdateLog(appVersion, eventText);
@@ -188,6 +189,7 @@ async function boot() {
   });
 
   const cancelKnock = () => {
+    avatar?.cancelDrinking?.();
     knockPhase = 'none';
     knockTimer = 0;
     knockRipple1Done = false;
@@ -319,6 +321,41 @@ async function boot() {
     stage.followTarget(avatar.root.position);
     camCtrl.goToPreset(camCtrl.activePreset, false, avatar.root.position);
     setAnimState('idle');
+  };
+
+  const climate = new WeatherSyncManager();
+  let climateFirstSync = true;
+  const applyClimate = (snap, meta = {}) => {
+    if (!snap) return;
+    if (snap.mode === 'auto') {
+      stage.setBedroomTimeOfDay(snap.timeOfDay);
+      stage.bedroom.setRainEnabled(Boolean(snap.isRaining));
+      stage.setBedroomWeather({ isRaining: snap.isRaining, isCloudy: snap.isCloudy });
+      ui?.setTimeOfDayState(snap.timeOfDay, true);
+      ui?.setRainState(snap.isRaining);
+    }
+    ui?.setClimateInfo(snap);
+    if (meta.synced && climateFirstSync && snap.weather) {
+      climateFirstSync = false;
+      if (currentEnv === 'bedroom') life.onClimateSynced(snap);
+    }
+  };
+
+  const performDrink = (drinkId = 'agua') => {
+    if (life.state.isSleeping || avatar.isSleeping) setSleepState(false);
+    if (currentEnv !== 'bedroom') applyEnvironment('bedroom');
+    walkTarget = null;
+    walkArrive = null;
+    walkInPlace = false;
+    walkMoveBlend = 0;
+    cancelKnock();
+    stage.hideWalkMarker();
+    resetInactivity();
+    setAnimState('idle', 'Bebendo...');
+    stage.bedroom?.triggerFridgeOpen(2.8);
+    life.drink(drinkId, climate.getSnapshot());
+    avatar.startDrinking(drinkId, () => setAnimState('idle', 'No Quarto'));
+    ui?.setAnimStatus('Bebendo...');
   };
 
   const walkTo = (x, z, onArrive = null) => {
@@ -456,7 +493,7 @@ async function boot() {
       stage.bedroom?.triggerFoodPulse();
     },
     onToggleSleep: () => setSleepState(!life.state.isSleeping),
-    onTalk: () => life.talk(currentEnv, { timeOfDay: stage.timeOfDay, rainEnabled: stage.bedroom.rainEnabled }),
+    onTalk: () => life.talk(currentEnv, { timeOfDay: stage.timeOfDay, rainEnabled: stage.bedroom.rainEnabled, climate: climate.getSnapshot() }),
     onSimulateNight: (hrs) => {
       const snap = life.simulateNight(hrs);
       ui?.updateLifeStats(snap);
@@ -465,12 +502,29 @@ async function boot() {
       life.setMuted(muted);
     },
     onToggleTimeOfDay: (mode) => {
+      if (mode === 'auto') {
+        climate.setMode('auto');
+        applyClimate(climate.getSnapshot());
+        climate.sync(false, false);
+        return;
+      }
+      climate.setMode('manual');
       stage.setBedroomTimeOfDay(mode);
+      ui.setClimateInfo(climate.getSnapshot());
       life.onTimeOfDayChanged(mode);
     },
     onToggleRain: (enabled) => {
+      climate.setMode('manual');
       stage.bedroom.setRainEnabled(enabled);
+      ui.setClimateInfo(climate.getSnapshot());
       life.onRainToggled(enabled);
+    },
+    onDrink: (drinkId) => performDrink(drinkId),
+    onSyncClimate: async () => {
+      climate.setMode('auto');
+      applyClimate(climate.getSnapshot());
+      await climate.requestPreciseLocation();
+      life.onClimateSynced(climate.getSnapshot(), true);
     },
     onMobileDrawerToggle: (collapsed) => {
       camCtrl.setMobileDrawerState(!collapsed, currentEnv);
@@ -490,17 +544,19 @@ async function boot() {
   } catch {}
   try {
     const savedTime = localStorage.getItem('darkavatar_room_time');
-    if (savedTime === 'night' || savedTime === 'dusk') {
+    if (climate.mode !== 'auto' && (savedTime === 'night' || savedTime === 'dusk' || savedTime === 'day')) {
       stage.setBedroomTimeOfDay(savedTime);
       ui.setTimeOfDayState(savedTime);
     }
     const savedRain = localStorage.getItem('darkavatar_room_rain');
-    if (savedRain !== null) {
+    if (climate.mode !== 'auto' && savedRain !== null) {
       const rainOn = savedRain === 'true';
       stage.bedroom.setRainEnabled(rainOn);
       ui.setRainState(rainOn);
     }
   } catch {}
+  applyClimate(climate.getSnapshot());
+  climate.start((snap, meta) => applyClimate(snap, meta || {}));
   logUpdate('App iniciado');
   ui.setUpdateLog(getUpdateLog(), appVersion);
 
@@ -559,7 +615,7 @@ async function boot() {
   ui.updateBeltStatus(avatar.currentBeltMorph);
 
   // Initialize persistent Pou-style life stats & welcome dialog
-  life.boot(getOutfitSummary(), currentEnv);
+  life.boot(getOutfitSummary(), currentEnv, climate.getSnapshot());
   setInterval(() => life.tick(1), 1000);
 
   ui.setProgress(96, 'Preparando miniaturas 3D...');
@@ -648,6 +704,12 @@ async function boot() {
           equipFromAcervo(itemId, it?.name);
           return;
         }
+        if (kind === 'fridge') {
+          stage.bedroom?.triggerFridgeOpen(3.2);
+          ui.openDrinkPopover();
+          life.onFridgeOpened?.();
+          return;
+        }
         if (kind === 'bed') {
           setSleepState(!life.state.isSleeping);
           return;
@@ -687,6 +749,9 @@ async function boot() {
       knockPhase,
       walkTarget: walkTarget ? [Number(walkTarget.x.toFixed(3)), Number(walkTarget.z.toFixed(3))] : null,
       walkInPlace,
+      isDrinking: avatar.isDrinking,
+      drinkBlend: Number(avatar.drinkBlend.toFixed(3)),
+      climate: climate.getSnapshot(),
       life: life.getSnapshot(),
       lastDialog: life.lastDialog,
       avatar: avatar.getDebugInfo(),
@@ -705,6 +770,12 @@ async function boot() {
         textures: stage.renderer.info.memory.textures,
       },
     }),
+    climate: {
+      getState: () => climate.getSnapshot(),
+      syncNow: () => climate.sync(true, false),
+      setAuto: (a) => { climate.setMode(a ? 'auto' : 'manual'); applyClimate(climate.getSnapshot()); },
+      applyMock: (m) => { climate.applyMock(m); applyClimate(climate.getSnapshot()); },
+    },
     setEnvironment: (env) => applyEnvironment(env),
     setStageMode: (mode) => {
       ui.stageMode = mode === 'fitting' ? 'fitting' : 'dark';
@@ -718,13 +789,14 @@ async function boot() {
         stage.bedroom?.triggerFoodPulse();
         return resMeal;
       },
+      drink: (id) => performDrink(id),
       toggleSleep: () => setSleepState(!life.state.isSleeping),
       setSleeping: (s) => setSleepState(s),
       setMuted: (m) => {
         life.setMuted(m);
         ui.setDialogsMutedState(m);
       },
-      talk: () => life.talk(currentEnv, { timeOfDay: stage.timeOfDay, rainEnabled: stage.bedroom.rainEnabled }),
+      talk: () => life.talk(currentEnv, { timeOfDay: stage.timeOfDay, rainEnabled: stage.bedroom.rainEnabled, climate: climate.getSnapshot() }),
       simulateNight: (hrs = 8) => life.simulateNight(hrs),
       getLastDialog: () => life.lastDialog,
     },
@@ -904,8 +976,9 @@ async function boot() {
     }
 
     animMgr?.update(dt);
+    avatar.applyDrinkPose(dt);
     avatar.updateHairDynamics(dt, yawVel, accelLocalX, accelLocalZ, isWalking);
-    avatar.updateHeadLookAt(dt, camCtrl.camera.position, knockPhase === 'none' && !avatar.isSleeping);
+    avatar.updateHeadLookAt(dt, camCtrl.camera.position, knockPhase === 'none' && !avatar.isSleeping && avatar.drinkBlend < 0.05);
     avatar.applySleepPose(dt, elapsed);
     avatar.update(dt);
     camCtrl.update(dt);
