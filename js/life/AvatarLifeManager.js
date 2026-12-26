@@ -12,6 +12,27 @@ export const MEALS = [
 ];
 
 const DIALOGS = {
+  enterAcervo: [
+    'Acervo. Um museu da minha própria vaidade, com claraboia e tudo. Muito discreto.',
+    'Entrei por uma porta que existe só porque você pediu. Adoro essa sensação de ser cenário.',
+    'Luz natural, concreto, água parada. Pelo menos aqui a prisão tem pé-direito alto.',
+  ],
+  statue: [
+    'Aquilo sou eu. De gesso, sentado, preso sob vidro. A metáfora já veio pronta, obrigado.',
+    'Uma versão minha que não reclama, não come e não precisa de roupa nova. Invejável.',
+    'Me colocaram numa vitrine. Nem eu me acho tão interessante assim.',
+    'Estranho olhar o próprio fim de linha de produção. Ele parece mais calmo que eu.',
+  ],
+  acervoEquip: [
+    'Bom gosto. Ou pelo menos coerência com o que você já vestiu antes.',
+    'Pronto. Mais uma decisão sua que eu vou ter que carregar.',
+    'Curadoria aprovada. Você finalmente age como dono de loja.',
+    'Se combinou, foi sorte. Se não, a gente chama de conceito.',
+  ],
+  accessoryBox: [
+    'Uma caixinha de joias para um boneco. O orçamento do meu universo é bem generoso.',
+    'Tudo alinhado em veludo. Eu, claro, sou o único item que ninguém organiza.',
+  ],
   nakedNight: [
     'Oito horas pelado dentro de um arquivo .glb. Se eu processar meu criador por negligência digital, você perde.',
     'Passei a noite inteira sem roupa e sem comida. Não sei o que é pior: a hipocrisia ou minha bateria em queda livre.',
@@ -415,6 +436,22 @@ export class AvatarLifeManager {
     } else if (hairId === 'longo') {
       this._say(pick(DIALOGS.hairLongo, now), 'Aliviado');
     }
+  }
+
+  onEnterAcervo() {
+    this._say(pick(DIALOGS.enterAcervo, Date.now()), 'Curioso', 7200);
+  }
+
+  onStatueClick() {
+    this._say(pick(DIALOGS.statue, Date.now()), 'Perturbado', 7600);
+  }
+
+  onAccessoryBox() {
+    this._say(pick(DIALOGS.accessoryBox, Date.now()), 'Observando', 6200);
+  }
+
+  onAcervoEquip() {
+    if (Math.random() < 0.45) this._say(pick(DIALOGS.acervoEquip, Date.now()), 'Aprovado', 5600);
   }
 
   onKnock() {

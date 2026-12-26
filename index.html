@@ -38,13 +38,15 @@
       </div>
 
       <div class="hud-top-actions">
-        <div class="env-pills" role="group" aria-label="Ambiente">
-          <button type="button" class="pill-btn is-active" data-env="closet" title="Ambiente: Provador / Closet">
-            <span>Provador</span>
+        <div class="scene-chip" id="scene-chip">
+          <button type="button" class="pill-btn scene-chip-btn" id="scene-chip-btn" aria-haspopup="true" aria-expanded="false" title="Trocar cenário">
+            <span id="scene-chip-label">Dark</span><span class="scene-chev" aria-hidden="true">▾</span>
           </button>
-          <button type="button" class="pill-btn" data-env="bedroom" title="Ambiente: Quarto Nórdico">
-            <span>Quarto</span>
-          </button>
+          <div class="scene-menu" id="scene-menu" role="menu" hidden>
+            <button type="button" role="menuitem" class="scene-opt is-active" data-env="closet">Dark</button>
+            <button type="button" role="menuitem" class="scene-opt" data-env="bedroom">Quarto</button>
+            <button type="button" role="menuitem" class="scene-opt" data-env="acervo">Acervo</button>
+          </div>
         </div>
 
         <div class="cam-pills" role="group" aria-label="Ângulo da câmera">
@@ -189,6 +191,18 @@
     </aside>
 
     <!-- Thumb-zone quick action dock (bottom-right on mobile & left of sidebar on desktop) -->
+    <div id="fade-overlay" class="fade-overlay" aria-hidden="true"></div>
+    <nav id="acervo-nav" class="acervo-nav" aria-label="Atalhos do Acervo" hidden>
+      <button type="button" class="acervo-arrow" id="rack-prev" aria-label="Arara anterior" hidden>‹</button>
+      <div class="acervo-chips">
+        <button type="button" data-acervo="espelho">Espelho</button>
+        <button type="button" data-acervo="arara">Arara</button>
+        <button type="button" data-acervo="totem">Totem</button>
+        <button type="button" data-acervo="caixa">Caixa</button>
+        <button type="button" data-acervo="estatua">Estátua</button>
+      </div>
+      <button type="button" class="acervo-arrow" id="rack-next" aria-label="Próxima da arara" hidden>›</button>
+    </nav>
     <div id="quick-dock" class="quick-dock" role="toolbar" aria-label="Ações rápidas">
       <button type="button" id="rain-toggle-btn" class="dock-btn is-active" hidden title="Ativar ou desativar chuva na varanda">
         Chuva

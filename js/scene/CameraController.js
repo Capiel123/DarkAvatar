@@ -82,6 +82,9 @@ export class CameraController {
       } else if (id === 'room') {
         dyTgt = -0.22;
         distScale = 1.12;
+      } else {
+        dyTgt = -0.2;
+        distScale = 1.14;
       }
       tgt.y += dyTgt;
       const offset = pos.clone().sub(tgt).multiplyScalar(distScale);
@@ -93,7 +96,7 @@ export class CameraController {
 
   setMobileDrawerState(expanded, env = this._mobileEnv) {
     const nextExp = Boolean(expanded);
-    const nextEnv = env === 'bedroom' ? 'bedroom' : 'closet';
+    const nextEnv = env === 'bedroom' || env === 'acervo' ? env : 'closet';
     const changed = nextExp !== this._mobileDrawerExpanded || nextEnv !== this._mobileEnv;
     this._mobileDrawerExpanded = nextExp;
     this._mobileEnv = nextEnv;
@@ -123,8 +126,12 @@ export class CameraController {
   }
 
   setEnvironmentBounds(env) {
-    this._mobileEnv = env === 'bedroom' ? 'bedroom' : 'closet';
-    if (env === 'bedroom') {
+    this._mobileEnv = env === 'bedroom' || env === 'acervo' ? env : 'closet';
+    if (env === 'acervo') {
+      this.controls.minDistance = 0.7;
+      this.controls.maxDistance = 6.2;
+      this.controls.maxPolarAngle = Math.PI * 0.49;
+    } else if (env === 'bedroom') {
       this.controls.minDistance = 0.72;
       this.controls.maxDistance = 6.4;
       this.controls.maxPolarAngle = Math.PI * 0.49;

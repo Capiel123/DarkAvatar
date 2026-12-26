@@ -85,6 +85,29 @@ export class UIController {
     this.rainToggleBtnEl = document.getElementById('rain-toggle-btn');
     this.roomCamBtnEl = document.querySelector('[data-camera="room"]');
     this.envBtns = Array.from(document.querySelectorAll('[data-env]'));
+    this.sceneChipBtnEl = document.getElementById('scene-chip-btn');
+    this.sceneMenuEl = document.getElementById('scene-menu');
+    this.sceneChipLabelEl = document.getElementById('scene-chip-label');
+    this.acervoNavEl = document.getElementById('acervo-nav');
+    this.rackPrevEl = document.getElementById('rack-prev');
+    this.rackNextEl = document.getElementById('rack-next');
+    this.sceneChipBtnEl?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const open = this.sceneMenuEl.hidden;
+      this.sceneMenuEl.hidden = !open;
+      this.sceneChipBtnEl.setAttribute('aria-expanded', String(open));
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (this.sceneMenuEl && !this.sceneMenuEl.hidden && !e.target.closest('#scene-chip')) {
+        this.sceneMenuEl.hidden = true;
+        this.sceneChipBtnEl?.setAttribute('aria-expanded', 'false');
+      }
+    });
+    this.acervoNavEl?.querySelectorAll('[data-acervo]').forEach((b) => {
+      b.addEventListener('click', () => this.onAcervoShortcut?.(b.dataset.acervo));
+    });
+    this.rackPrevEl?.addEventListener('click', () => this.onRackSlide?.(1));
+    this.rackNextEl?.addEventListener('click', () => this.onRackSlide?.(-1));
     this.lifeHudEl = document.getElementById('life-hud');
     this.lifeHungerValEl = document.getElementById('life-hunger-val');
     this.lifeHungerBarEl = document.getElementById('life-hunger-bar');
@@ -379,7 +402,9 @@ export class UIController {
     // Environment switcher (Provador | Quarto)
     this.envBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
-        const env = btn.dataset.env === 'bedroom' ? 'bedroom' : 'closet';
+        const env = ['bedroom', 'acervo'].includes(btn.dataset.env) ? btn.dataset.env : 'closet';
+        this.sceneMenuEl && (this.sceneMenuEl.hidden = true);
+        this.sceneChipBtnEl?.setAttribute('aria-expanded', 'false');
         this.setActiveEnvironment(env);
         this.onSelectEnvironment?.(env);
       });
@@ -1067,13 +1092,26 @@ export class UIController {
     this.loadingOverlayEl?.classList.add('is-done');
   }
 
+  setActiveAcervoShortcut(id) {
+    this.acervoNavEl?.querySelectorAll('[data-acervo]').forEach((b) => b.classList.toggle('is-active', b.dataset.acervo === id));
+    const rack = id === 'arara';
+    if (this.rackPrevEl) this.rackPrevEl.hidden = !rack;
+    if (this.rackNextEl) this.rackNextEl.hidden = !rack;
+  }
+
   setActiveEnvironment(env) {
+    const inAcervo = env === 'acervo';
     const inRoom = env === 'bedroom';
     document.body.classList.toggle('is-bedroom', inRoom);
+    document.body.classList.toggle('is-acervo', inAcervo);
+    if (this.acervoNavEl) this.acervoNavEl.hidden = !inAcervo;
+    if (!inAcervo) this.setActiveAcervoShortcut(null);
+    const key = inAcervo ? 'acervo' : inRoom ? 'bedroom' : 'closet';
+    if (this.sceneChipLabelEl) this.sceneChipLabelEl.textContent = { acervo: 'Acervo', bedroom: 'Quarto', closet: 'Dark' }[key];
     this.envBtns.forEach((b) => {
-      b.classList.toggle('is-active', b.dataset.env === (inRoom ? 'bedroom' : 'closet'));
+      b.classList.toggle('is-active', b.dataset.env === key);
     });
-    if (this.stageModeBtnEl) this.stageModeBtnEl.hidden = inRoom;
+    if (this.stageModeBtnEl) this.stageModeBtnEl.hidden = inRoom || inAcervo;
     if (this.timeModeBtnEl) this.timeModeBtnEl.hidden = !inRoom;
     if (this.rainToggleBtnEl) this.rainToggleBtnEl.hidden = !inRoom;
     if (this.roomCamBtnEl) this.roomCamBtnEl.hidden = !inRoom;

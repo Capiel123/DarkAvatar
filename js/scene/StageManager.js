@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AcervoScene } from './AcervoScene.js';
 import { BedroomScene } from './BedroomScene.js';
 
 /**
@@ -45,6 +46,10 @@ export class StageManager {
     // Modular Nordic minimalist cave bedroom (hidden until user enters Quarto mode)
     this.bedroom = new BedroomScene(this.renderer);
     this.scene.add(this.bedroom.group);
+
+    // V3.1 Acervo (closet físico) — oculto até entrar pela porta do palco Dark
+    this.acervo = new AcervoScene(this.renderer);
+    this.scene.add(this.acervo.group);
   }
 
   _buildDarkStudioEnv() {
@@ -164,6 +169,34 @@ export class StageManager {
   _setupStage() {
     this.stageGroup = new THREE.Group();
     this.stageGroup.name = 'DarkGothicStage';
+
+    // V3.1 — Porta física para o Acervo (fenda escura com luz fria vazando pelas bordas)
+    {
+      const dg = new THREE.Group();
+      dg.position.set(-2.6, 0, -2.95);
+      dg.lookAt(0, 0, 0);
+      const dark = new THREE.MeshStandardMaterial({ color: 0x030304, roughness: 0.5, metalness: 0.6 });
+      const cold = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xa6d6ff).multiplyScalar(1.3), toneMapped: false });
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.4, 0.1), dark);
+      slab.position.y = 1.2;
+      slab.userData.interactable = 'door_acervo';
+      dg.add(slab);
+      [-0.49, 0.49].forEach((x) => {
+        const e = new THREE.Mesh(new THREE.BoxGeometry(0.025, 2.42, 0.03), cold);
+        e.position.set(x, 1.21, 0.06);
+        dg.add(e);
+      });
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.025, 0.03), cold);
+      top.position.set(0, 2.42, 0.06);
+      dg.add(top);
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.6, 0.5), new THREE.MeshBasicMaterial({ visible: false }));
+      hit.position.y = 1.3;
+      hit.userData.interactable = 'door_acervo';
+      dg.add(hit);
+      this.darkInteractables = [slab, hit];
+      this.stageGroup.add(dg);
+      this.acervoDoorPos = new THREE.Vector3(-2.6, 0, -2.95);
+    }
 
     const floorTex = this._buildFloorTexture();
     const floorGeo = new THREE.CircleGeometry(6.5, 64);
@@ -399,7 +432,7 @@ export class StageManager {
 
   setLightingMode(mode) {
     this.lightingMode = mode === 'fitting' ? 'fitting' : 'dark';
-    if (this.environmentMode === 'bedroom') return;
+    if (this.environmentMode !== 'closet') return;
     const isFitting = this.lightingMode === 'fitting';
     this.scene.environment = this.envRT.texture;
     if (this.shadowCatcherMat) {
@@ -491,12 +524,40 @@ export class StageManager {
   }
 
   setEnvironment(env, isSleeping = false) {
-    this.environmentMode = env === 'bedroom' ? 'bedroom' : 'closet';
+    this.environmentMode = env === 'bedroom' ? 'bedroom' : env === 'acervo' ? 'acervo' : 'closet';
     this.isSleeping = Boolean(isSleeping);
     const inRoom = this.environmentMode === 'bedroom';
 
-    this.stageGroup.visible = !inRoom;
+    this.stageGroup.visible = this.environmentMode === 'closet';
     this.bedroom.group.visible = inRoom;
+    this.acervo.group.visible = this.environmentMode === 'acervo';
+
+    if (this.environmentMode === 'acervo') {
+      this.scene.environment = this.acervo.envRT.texture;
+      this.scene.background.setHex(0x0b0d10);
+      this.scene.fog.color.setHex(0x0b0d10);
+      this.scene.fog.density = 0.016;
+      this.scene.environmentIntensity = 0.85;
+      if (this.hemiLight) {
+        this.hemiLight.color.setHex(0xc4d0de);
+        this.hemiLight.groundColor.setHex(0x16181c);
+        this.hemiLight.intensity = 0.5;
+      }
+      if (this.keyLight) {
+        this.keyLight.color.setHex(0xdfe9f5);
+        this.keyLight.intensity = 3.4;
+        this.keyLight.position.set(0.8, 6.0, 0.9);
+        this.keyLight.target.position.set(0, 0, -0.3);
+        const sc = this.keyLight.shadow.camera;
+        sc.near = 1.0; sc.far = 12.0; sc.left = -5; sc.right = 5; sc.top = 5; sc.bottom = -5;
+        this.keyLight.shadow.bias = -0.0003;
+        this.keyLight.shadow.normalBias = 0.02;
+        sc.updateProjectionMatrix();
+        this.keyLight.target.updateMatrixWorld();
+      }
+      this.renderer.toneMappingExposure = 1.12;
+      return;
+    }
 
     if (inRoom) {
       this.scene.environment = this.bedroom.envRT.texture;
@@ -539,7 +600,9 @@ export class StageManager {
   }
 
   getInteractableMeshes() {
-    return this.environmentMode === 'bedroom' ? this.bedroom.interactables : [];
+    if (this.environmentMode === 'bedroom') return this.bedroom.interactables;
+    if (this.environmentMode === 'acervo') return this.acervo.getVisibleInteractables();
+    return this.darkInteractables || [];
   }
 
   update(elapsed, dt = 0.016, camera = null) {
@@ -555,6 +618,8 @@ export class StageManager {
     }
     if (this.environmentMode === 'bedroom') {
       this.bedroom.update(elapsed, dt, camera);
+    } else if (this.environmentMode === 'acervo') {
+      this.acervo.update(elapsed, dt, camera);
     }
   }
 
@@ -565,6 +630,7 @@ export class StageManager {
   dispose() {
     this.envRT?.dispose();
     this.bedroom?.dispose();
+    this.acervo?.dispose();
     this.renderer.dispose();
   }
 }

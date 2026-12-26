@@ -1,6 +1,6 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V3.0",
+  "version": "V3.1",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
@@ -117,7 +117,13 @@
       "label": "Quarto",
       "position": [-1.58, 1.76, 3.82],
       "target": [0.18, 0.96, -0.88]
-    }
+    },
+    "acervo": { "label": "Acervo", "position": [0.7, 1.5, 4.3], "target": [0.2, 1.05, -0.2] },
+    "espelho": { "label": "Espelho", "position": [0.6, 1.35, 1.5], "target": [0.0, 0.2, -1.6] },
+    "arara": { "label": "Arara", "position": [-0.5, 1.5, 1.9], "target": [-3.15, 1.25, 0.4] },
+    "totem": { "label": "Totem", "position": [-0.9, 1.5, 0.6], "target": [-2.5, 1.3, -3.1] },
+    "caixa": { "label": "Caixa", "position": [1.7, 1.55, 0.3], "target": [3.25, 0.9, -0.2] },
+    "estatua": { "label": "Estátua", "position": [0.5, 1.45, 0.6], "target": [2.5, 0.95, -2.3] }
   },
   "bodySliders": [
     {

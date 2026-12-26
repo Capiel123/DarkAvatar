@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
+import { ACERVO_POSITIONS } from './scene/AcervoScene.js';
 import { StageManager } from './scene/StageManager.js';
 import { CameraController } from './scene/CameraController.js';
 import { AvatarManager } from './avatar/AvatarManager.js';
@@ -102,7 +103,7 @@ function registerPWA(onLogEvent = () => {}) {
 }
 
 async function boot() {
-  let appVersion = 'V3.0';
+  let appVersion = 'V3.1';
   let ui;
   const logUpdate = (eventText) => {
     const list = appendUpdateLog(appVersion, eventText);
@@ -142,6 +143,7 @@ async function boot() {
 
   let animMgr = null;
   let walkTarget = null;
+  let walkArrive = null;
   let walkInPlace = false;
   let walkSpeed = 1.08;
   let walkBaseScale = 0.82;
@@ -219,9 +221,10 @@ async function boot() {
   };
 
   const applyEnvironment = (env) => {
-    const next = env === 'bedroom' ? 'bedroom' : 'closet';
+    const next = env === 'bedroom' || env === 'acervo' ? env : 'closet';
     currentEnv = next;
     walkTarget = null;
+    walkArrive = null;
     walkInPlace = false;
     walkMoveBlend = 0;
     cancelKnock();
@@ -232,7 +235,19 @@ async function boot() {
     stage.setEnvironment(next, life.state.isSleeping);
     camCtrl.setEnvironmentBounds(next);
 
-    if (next === 'bedroom') {
+    if (next === 'acervo') {
+      const a = stage.acervo;
+      a.init({ items: config.items || [], getThumb: (id) => ui?.thumbUrls?.get(id) });
+      a.buildStatue(avatar.baseGroup);
+      avatar.setSleeping(false);
+      avatar.sleepBlend = 0;
+      avatar.root.rotation.set(0, 0.2, 0);
+      avatar.root.position.set(ACERVO_POSITIONS.spawn.x, avatar.currentHeightBoost, ACERVO_POSITIONS.spawn.z);
+      ui?.setActiveAcervoShortcut(null);
+      camCtrl.goToPreset('acervo', true, new THREE.Vector3(0, 0, 0));
+      setAnimState('idle', 'No Acervo');
+      life.onEnterAcervo?.();
+    } else if (next === 'bedroom') {
       ui?.setActiveCameraPill('room');
       camCtrl.goToPreset('room', false, new THREE.Vector3(0, 0, 0));
       if (life.state.isSleeping) {
@@ -305,10 +320,15 @@ async function boot() {
     setAnimState('idle');
   };
 
-  const walkTo = (x, z) => {
+  const walkTo = (x, z, onArrive = null) => {
     let tx;
     let tz;
-    if (currentEnv === 'bedroom') {
+    walkArrive = onArrive;
+    if (currentEnv === 'acervo') {
+      const c = stage.acervo.clampWalkPoint(x, z);
+      tx = c.x;
+      tz = c.z;
+    } else if (currentEnv === 'bedroom') {
       if (avatar.isSleeping) setSleepState(false);
       const c = stage.bedroom.clampWalkPoint(x, z);
       tx = c.x;
@@ -325,6 +345,35 @@ async function boot() {
     stage.showWalkMarker(tx, tz);
     ui?.fadeWalkHint();
     setAnimState('walk', 'Caminhando...');
+  };
+
+  const fadeEl = document.getElementById('fade-overlay');
+  let transitioning = false;
+  const transitionTo = (env) => {
+    if (transitioning || currentEnv === env) return;
+    transitioning = true;
+    fadeEl?.classList.add('is-on');
+    setTimeout(() => {
+      applyEnvironment(env);
+      setTimeout(() => {
+        fadeEl?.classList.remove('is-on');
+        transitioning = false;
+      }, 60);
+    }, 210);
+  };
+  const faceToward = (x, z) => {
+    avatar.root.rotation.y = Math.atan2(x - avatar.root.position.x, z - avatar.root.position.z);
+  };
+  const equipFromAcervo = async (id, name) => {
+    const equippedNow = await avatar.toggleItem(id);
+    ui.syncEquipped(avatar.equippedIds);
+    life.onItemToggled(id, equippedNow, getOutfitSummary());
+    if (equippedNow) life.onAcervoEquip?.(id, name);
+  };
+  const acervoShortcut = (id) => {
+    if (currentEnv !== 'acervo') return;
+    ui?.setActiveAcervoShortcut(id);
+    camCtrl.goToPreset(id, false, new THREE.Vector3(0, 0, 0));
   };
 
   ui = new UIController(config, {
@@ -528,6 +577,9 @@ async function boot() {
     camCtrl.goToPreset(camCtrl.activePreset, true, avatar.root.position);
   }
 
+  ui.onAcervoShortcut = acervoShortcut;
+  ui.onRackSlide = (d) => stage.acervo.slideRack(d);
+
   // Click/tap-to-walk on the floor plane (ignores OrbitControls drags!) + bedroom interactables
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
@@ -544,6 +596,10 @@ async function boot() {
     const dy = e.clientY - pointerDownInfo.y;
     const dtMs = performance.now() - pointerDownInfo.t;
     pointerDownInfo = null;
+    if (currentEnv === 'acervo' && camCtrl.activePreset === 'arara' && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      stage.acervo.slideRack(dx < 0 ? -1 : 1);
+      return;
+    }
     if (Math.hypot(dx, dy) >= 7 || dtMs >= 320) return;
 
     const rect = canvas.getBoundingClientRect();
@@ -557,6 +613,39 @@ async function boot() {
       const hits = raycaster.intersectObjects(interactables, false);
       if (hits.length) {
         const kind = hits[0].object?.userData?.interactable;
+        const itemId = hits[0].object?.userData?.itemId;
+        if (kind === 'door_acervo') {
+          const d = stage.acervoDoorPos;
+          walkTo(d.x * 0.9, d.z * 0.8, () => { faceToward(d.x, d.z); transitionTo('acervo'); });
+          return;
+        }
+        if (kind === 'door_exit') {
+          const p = ACERVO_POSITIONS.exitWalk;
+          walkTo(p.x, p.z, () => transitionTo('closet'));
+          return;
+        }
+        if (kind === 'statue') {
+          const sp = ACERVO_POSITIONS.statue;
+          faceToward(sp.x, sp.z);
+          life.onStatueClick?.();
+          acervoShortcut('estatua');
+          return;
+        }
+        if (kind === 'item') {
+          const it = (config.items || []).find((i) => i.id === itemId);
+          equipFromAcervo(itemId, it?.name);
+          return;
+        }
+        if (kind === 'accessory') {
+          if (camCtrl.activePreset !== 'caixa') {
+            acervoShortcut('caixa');
+            life.onAccessoryBox?.();
+            return;
+          }
+          const it = (config.items || []).find((i) => i.id === itemId);
+          equipFromAcervo(itemId, it?.name);
+          return;
+        }
         if (kind === 'bed') {
           setSleepState(!life.state.isSleeping);
           return;
@@ -571,7 +660,9 @@ async function boot() {
 
     if (raycaster.ray.intersectPlane(floorPlane, hitPoint)) {
       const distToSelf = Math.hypot(hitPoint.x - avatar.root.position.x, hitPoint.z - avatar.root.position.z);
-      if (distToSelf > 0.14 && hitPoint.length() <= 4.2) {
+      if (distToSelf > 0.14 && hitPoint.length() <= 4.2 && currentEnv !== 'acervo') {
+        walkTo(hitPoint.x, hitPoint.z);
+      } else if (distToSelf > 0.14 && currentEnv === 'acervo' && hitPoint.x > -3.6 && hitPoint.x < 3.6 && hitPoint.z > -3.4 && hitPoint.z < 4.6) {
         walkTo(hitPoint.x, hitPoint.z);
       }
     }
@@ -716,6 +807,9 @@ async function boot() {
       const dist = Math.hypot(dx, dz);
       if (dist <= 0.06) {
         walkTarget = null;
+        const arrive = walkArrive;
+        walkArrive = null;
+        if (arrive) setTimeout(arrive, 0);
         walkMoveBlend = 0;
         stage.hideWalkMarker();
         setAnimState('idle', currentEnv === 'bedroom' ? 'No Quarto' : 'Mixamo Idle ativo');
