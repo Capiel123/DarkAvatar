@@ -30,6 +30,9 @@ export class UIController {
     onTalk,
     onSimulateNight,
     onToggleDialogsMuted,
+    onToggleTimeOfDay,
+    onToggleRain,
+    onMobileDrawerToggle,
   }) {
     this.config = config;
     this.onSelectCamera = onSelectCamera;
@@ -55,6 +58,9 @@ export class UIController {
     this.onTalk = onTalk;
     this.onSimulateNight = onSimulateNight;
     this.onToggleDialogsMuted = onToggleDialogsMuted;
+    this.onToggleTimeOfDay = onToggleTimeOfDay;
+    this.onToggleRain = onToggleRain;
+    this.onMobileDrawerToggle = onMobileDrawerToggle;
 
     this.panelEl = document.getElementById('editor-panel');
     this.modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
@@ -75,6 +81,8 @@ export class UIController {
     this.forceUpdateBtnEl = document.getElementById('force-update-btn');
     this.updateLogBoxEl = document.getElementById('update-log-box');
     this.stageModeBtnEl = document.getElementById('stage-mode-btn');
+    this.timeModeBtnEl = document.getElementById('time-mode-btn');
+    this.rainToggleBtnEl = document.getElementById('rain-toggle-btn');
     this.roomCamBtnEl = document.querySelector('[data-camera="room"]');
     this.envBtns = Array.from(document.querySelectorAll('[data-env]'));
     this.lifeHudEl = document.getElementById('life-hud');
@@ -103,6 +111,7 @@ export class UIController {
     this.desktopToggleEl = document.getElementById('desktop-panel-toggle');
     this.animStatusEl = document.getElementById('anim-status');
     this.animToggleBtnEl = document.getElementById('anim-toggle-btn');
+    this.animToggleLabelEl = document.getElementById('anim-toggle-label');
     this.recenterBtnEl = document.getElementById('recenter-btn');
     this.walkHintEl = document.getElementById('walk-hint');
     this.beltStatusEl = document.getElementById('belt-status');
@@ -184,7 +193,8 @@ export class UIController {
 
     // Desktop sidebar toggle
     this.desktopToggleEl.addEventListener('click', () => {
-      this.panelEl.classList.toggle('is-hidden-desktop');
+      const hidden = this.panelEl.classList.toggle('is-hidden-desktop');
+      document.body.classList.toggle('is-sidebar-hidden', hidden);
     });
 
     // Mobile drawer REAL drag-to-expand / drag-to-collapse handle (with tap fallback!)
@@ -195,7 +205,8 @@ export class UIController {
       document.body.classList.toggle('is-drawer-collapsed', collapsed);
       this.drawerHandleEl.setAttribute('aria-expanded', String(!collapsed));
       const hint = this.drawerHandleEl.querySelector('.handle-hint');
-      if (hint) hint.textContent = collapsed ? 'expandir' : 'recolher';
+      if (hint) hint.textContent = collapsed ? 'expandir ▴' : 'recolher ▾';
+      this.onMobileDrawerToggle?.(collapsed);
     };
     this.drawerHandleEl.addEventListener('pointerdown', (e) => {
       dragStartY = e.clientY;
@@ -275,6 +286,34 @@ export class UIController {
       this.setStageModeLabel(this.stageMode);
       try { localStorage.setItem('darkavatar_stage_mode', this.stageMode); } catch {}
       this.onToggleStageMode?.(this.stageMode);
+    });
+
+    // Bedroom Time-of-Day toggle (Entardecer <-> Noite)
+    this.timeOfDay = 'dusk';
+    try {
+      const savedTime = localStorage.getItem('darkavatar_room_time');
+      if (savedTime === 'night' || savedTime === 'dusk') this.timeOfDay = savedTime;
+    } catch {}
+    this.setTimeOfDayState(this.timeOfDay);
+    this.timeModeBtnEl?.addEventListener('click', () => {
+      this.timeOfDay = this.timeOfDay === 'night' ? 'dusk' : 'night';
+      this.setTimeOfDayState(this.timeOfDay);
+      try { localStorage.setItem('darkavatar_room_time', this.timeOfDay); } catch {}
+      this.onToggleTimeOfDay?.(this.timeOfDay);
+    });
+
+    // Bedroom Rain toggle (default ON)
+    this.rainEnabled = true;
+    try {
+      const savedRain = localStorage.getItem('darkavatar_room_rain');
+      if (savedRain !== null) this.rainEnabled = savedRain === 'true';
+    } catch {}
+    this.setRainState(this.rainEnabled);
+    this.rainToggleBtnEl?.addEventListener('click', () => {
+      this.rainEnabled = !this.rainEnabled;
+      this.setRainState(this.rainEnabled);
+      try { localStorage.setItem('darkavatar_room_rain', String(this.rainEnabled)); } catch {}
+      this.onToggleRain?.(this.rainEnabled);
     });
 
     // Beard toggle
@@ -470,7 +509,8 @@ export class UIController {
       document.body.classList.remove('is-drawer-collapsed');
       this.drawerHandleEl.setAttribute('aria-expanded', 'true');
       const hint = this.drawerHandleEl.querySelector('.handle-hint');
-      if (hint) hint.textContent = 'recolher';
+      if (hint) hint.textContent = 'recolher ▾';
+      this.onMobileDrawerToggle?.(false);
     }
   }
 
@@ -673,6 +713,10 @@ export class UIController {
   setWalkUIState(isWalking, isAwayFromOrigin = false) {
     if (this.animToggleBtnEl) {
       this.animToggleBtnEl.classList.toggle('is-active', isWalking);
+    }
+    if (this.animToggleLabelEl) {
+      this.animToggleLabelEl.textContent = isWalking ? 'Parar' : 'Andar';
+    } else if (this.animToggleBtnEl) {
       this.animToggleBtnEl.textContent = isWalking ? 'Parar' : 'Andar';
     }
     if (this.recenterBtnEl) {
@@ -692,6 +736,7 @@ export class UIController {
 
   setMode(mode) {
     this.activeMode = mode === 'character' ? 'character' : mode === 'outfits' ? 'outfits' : 'closet';
+    document.body.classList.toggle('is-drawer-tall', this.activeMode !== 'closet');
 
     this.modeBtns.forEach((btn) => {
       const active = btn.dataset.mode === this.activeMode;
@@ -978,6 +1023,20 @@ export class UIController {
     this.stageModeBtnEl.textContent = mode === 'fitting' ? 'Dark' : 'Provador';
   }
 
+  setTimeOfDayState(mode) {
+    if (!this.timeModeBtnEl) return;
+    const isNight = mode === 'night';
+    this.timeModeBtnEl.textContent = isNight ? 'Noite' : 'Entardecer';
+    this.timeModeBtnEl.classList.toggle('is-active', isNight);
+  }
+
+  setRainState(enabled) {
+    if (!this.rainToggleBtnEl) return;
+    const on = Boolean(enabled);
+    this.rainToggleBtnEl.textContent = on ? 'Chuva' : 'Sem chuva';
+    this.rainToggleBtnEl.classList.toggle('is-active', on);
+  }
+
   setUpdateLog(entries, currentVersion) {
     if (!this.updateLogBoxEl) return;
     const header = `Versão atual: ${currentVersion || '?'}`;
@@ -1015,6 +1074,8 @@ export class UIController {
       b.classList.toggle('is-active', b.dataset.env === (inRoom ? 'bedroom' : 'closet'));
     });
     if (this.stageModeBtnEl) this.stageModeBtnEl.hidden = inRoom;
+    if (this.timeModeBtnEl) this.timeModeBtnEl.hidden = !inRoom;
+    if (this.rainToggleBtnEl) this.rainToggleBtnEl.hidden = !inRoom;
     if (this.roomCamBtnEl) this.roomCamBtnEl.hidden = !inRoom;
     if (this.lifeHudEl) this.lifeHudEl.hidden = !inRoom;
     if (!inRoom && this.lifeFoodPopoverEl) this.lifeFoodPopoverEl.hidden = true;

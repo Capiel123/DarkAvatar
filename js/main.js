@@ -102,7 +102,7 @@ function registerPWA(onLogEvent = () => {}) {
 }
 
 async function boot() {
-  let appVersion = 'V1.8';
+  let appVersion = 'V3.0';
   let ui;
   const logUpdate = (eventText) => {
     const list = appendUpdateLog(appVersion, eventText);
@@ -405,13 +405,24 @@ async function boot() {
       stage.bedroom?.triggerFoodPulse();
     },
     onToggleSleep: () => setSleepState(!life.state.isSleeping),
-    onTalk: () => life.talk(currentEnv),
+    onTalk: () => life.talk(currentEnv, { timeOfDay: stage.timeOfDay, rainEnabled: stage.bedroom.rainEnabled }),
     onSimulateNight: (hrs) => {
       const snap = life.simulateNight(hrs);
       ui?.updateLifeStats(snap);
     },
     onToggleDialogsMuted: (muted) => {
       life.setMuted(muted);
+    },
+    onToggleTimeOfDay: (mode) => {
+      stage.setBedroomTimeOfDay(mode);
+      life.onTimeOfDayChanged(mode);
+    },
+    onToggleRain: (enabled) => {
+      stage.bedroom.setRainEnabled(enabled);
+      life.onRainToggled(enabled);
+    },
+    onMobileDrawerToggle: (collapsed) => {
+      camCtrl.setMobileDrawerState(!collapsed, currentEnv);
     },
   });
   try {
@@ -425,6 +436,19 @@ async function boot() {
   try {
     const savedStageMode = localStorage.getItem('darkavatar_stage_mode');
     if (savedStageMode === 'fitting') stage.setLightingMode('fitting');
+  } catch {}
+  try {
+    const savedTime = localStorage.getItem('darkavatar_room_time');
+    if (savedTime === 'night' || savedTime === 'dusk') {
+      stage.setBedroomTimeOfDay(savedTime);
+      ui.setTimeOfDayState(savedTime);
+    }
+    const savedRain = localStorage.getItem('darkavatar_room_rain');
+    if (savedRain !== null) {
+      const rainOn = savedRain === 'true';
+      stage.bedroom.setRainEnabled(rainOn);
+      ui.setRainState(rainOn);
+    }
   } catch {}
   logUpdate('App iniciado');
   ui.setUpdateLog(getUpdateLog(), appVersion);
@@ -494,9 +518,15 @@ async function boot() {
     const h = window.innerHeight;
     stage.resize(w, h);
     camCtrl.resize(w, h);
+    if (ui?.panelEl) {
+      camCtrl.setMobileDrawerState(!ui.panelEl.classList.contains('is-collapsed'), currentEnv);
+    }
   };
   window.addEventListener('resize', onResize);
   onResize();
+  if (window.innerWidth <= 768) {
+    camCtrl.goToPreset(camCtrl.activePreset, true, avatar.root.position);
+  }
 
   // Click/tap-to-walk on the floor plane (ignores OrbitControls drags!) + bedroom interactables
   const raycaster = new THREE.Raycaster();
@@ -601,9 +631,19 @@ async function boot() {
         life.setMuted(m);
         ui.setDialogsMutedState(m);
       },
-      talk: () => life.talk(currentEnv),
+      talk: () => life.talk(currentEnv, { timeOfDay: stage.timeOfDay, rainEnabled: stage.bedroom.rainEnabled }),
       simulateNight: (hrs = 8) => life.simulateNight(hrs),
       getLastDialog: () => life.lastDialog,
+    },
+    setTimeOfDay: (mode) => {
+      stage.setBedroomTimeOfDay(mode);
+      ui.setTimeOfDayState(mode);
+      life.onTimeOfDayChanged(mode);
+    },
+    setRain: (enabled) => {
+      stage.bedroom.setRainEnabled(enabled);
+      ui.setRainState(enabled);
+      life.onRainToggled(enabled);
     },
     triggerKnock: startKnockSequence,
     setMode: (m) => ui.setMode(m),

@@ -20,6 +20,12 @@ export class BedroomScene {
     this.lampGlowMats = [];
     this.dimFactor = 1.0;
     this.targetDimFactor = 1.0;
+    this.timeOfDay = 'dusk';
+    this.rainEnabled = true;
+    this.rainPoints = null;
+    this.rainSpeeds = null;
+    this.windowPointLight = null;
+    this.lampPointLight = null;
     this.foodBowlGroup = null;
     this.foodPulseTime = 0;
 
@@ -51,6 +57,8 @@ export class BedroomScene {
     this._buildTextures();
     this._buildFloorAndRug();
     this._buildWallsAndWindow();
+    this._buildBalcony();
+    this._buildRain();
     this._buildCaveRocks();
     this._buildBed();
     this._buildNightstandAndLamp();
@@ -124,9 +132,12 @@ export class BedroomScene {
     this.rockTex = this._makeRockTexture();
     this.rockBump = this._makeRockBump();
     this.plasterTex = this._makePlasterTexture();
+    this.concreteTex = this._makeConcreteTexture();
     this.rugTex = this._makeRugTexture();
     this.linenTex = this._makeLinenTexture();
-    this.windowViewTex = this._makeSereneLandscapeTexture();
+    this.windowViewTexDusk = this._makeSereneLandscapeTexture('dusk');
+    this.windowViewTexNight = this._makeSereneLandscapeTexture('night');
+    this.windowViewTex = this.windowViewTexDusk;
     this.floorLightTex = this._makeWindowFloorWashTexture();
   }
 
@@ -356,34 +367,102 @@ export class BedroomScene {
     return this._trackTex(tex);
   }
 
+  _makeConcreteTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    const rand = this._seededRand(512);
+    ctx.fillStyle = '#2b2e33';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) {
+      const x = rand() * 256;
+      const y = rand() * 256;
+      const r = 1 + rand() * 4.5;
+      const shade = 34 + Math.round(rand() * 24);
+      ctx.fillStyle = `rgba(${shade},${shade + 2},${shade + 6},${0.08 + rand() * 0.14})`;
+      ctx.fillRect(x, y, r, r);
+    }
+    // Subtle architectural slab joints
+    ctx.strokeStyle = 'rgba(14, 16, 20, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 128);
+    ctx.lineTo(256, 128);
+    ctx.stroke();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 3);
+    return this._trackTex(tex);
+  }
+
   /**
-   * Tranquil misty Nordic dusk/dawn mountain & lake landscape painted procedurally on 1024x512 canvas.
+   * Tranquil misty Nordic dusk/night mountain & lake landscape painted procedurally on 1024x512 canvas.
    */
-  _makeSereneLandscapeTexture() {
+  _makeSereneLandscapeTexture(mode = 'dusk') {
+    const isNight = mode === 'night';
     const W = 1024;
     const H = 512;
     const c = document.createElement('canvas');
     c.width = W;
     c.height = H;
     const ctx = c.getContext('2d');
-    const rand = this._seededRand(707);
+    const rand = this._seededRand(isNight ? 909 : 707);
 
-    // Sky gradient: calm slate blue melting into soft pale golden horizon
+    // Sky gradient: warm amber dusk vs calm moonlit Nordic midnight
     const sky = ctx.createLinearGradient(0, 0, 0, H * 0.66);
-    sky.addColorStop(0.0, '#1f2c3f');
-    sky.addColorStop(0.38, '#3f5670');
-    sky.addColorStop(0.72, '#8fa3b4');
-    sky.addColorStop(1.0, '#ebd5b8');
+    if (isNight) {
+      sky.addColorStop(0.0, '#070b15');
+      sky.addColorStop(0.40, '#101a2e');
+      sky.addColorStop(0.76, '#1e2e46');
+      sky.addColorStop(1.0, '#364d6c');
+    } else {
+      sky.addColorStop(0.0, '#1e2c42');
+      sky.addColorStop(0.36, '#465972');
+      sky.addColorStop(0.72, '#a3979a');
+      sky.addColorStop(1.0, '#f0cfa5');
+    }
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H * 0.68);
 
-    // Soft pale morning sun/moon haze behind clouds
-    const glow = ctx.createRadialGradient(W * 0.62, H * 0.42, 18, W * 0.62, H * 0.42, 290);
-    glow.addColorStop(0.0, 'rgba(255, 244, 224, 0.85)');
-    glow.addColorStop(0.35, 'rgba(242, 214, 178, 0.34)');
-    glow.addColorStop(1.0, 'rgba(242, 214, 178, 0.0)');
+    // Subtle stars at night
+    if (isNight) {
+      for (let i = 0; i < 120; i++) {
+        const sx = rand() * W;
+        const sy = rand() * H * 0.48;
+        const sr = 0.6 + rand() * 1.4;
+        ctx.fillStyle = `rgba(220, 234, 255, ${0.25 + rand() * 0.65})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Soft glow (low sun haze at dusk / moon halo at night)
+    const glowX = isNight ? W * 0.64 : W * 0.58;
+    const glowY = isNight ? H * 0.25 : H * 0.46;
+    const glow = ctx.createRadialGradient(glowX, glowY, isNight ? 10 : 18, glowX, glowY, isNight ? 210 : 300);
+    if (isNight) {
+      glow.addColorStop(0.0, 'rgba(218, 234, 255, 0.85)');
+      glow.addColorStop(0.28, 'rgba(130, 168, 224, 0.30)');
+      glow.addColorStop(1.0, 'rgba(80, 118, 178, 0.0)');
+    } else {
+      glow.addColorStop(0.0, 'rgba(255, 236, 204, 0.90)');
+      glow.addColorStop(0.36, 'rgba(242, 198, 152, 0.38)');
+      glow.addColorStop(1.0, 'rgba(242, 198, 152, 0.0)');
+    }
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H * 0.68);
+
+    // Subtle moon disc at night
+    if (isNight) {
+      ctx.fillStyle = '#edf4ff';
+      ctx.beginPath();
+      ctx.arc(glowX, glowY, 17, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Subtle wispy clouds
     for (let i = 0; i < 16; i++) {
@@ -392,7 +471,7 @@ export class BedroomScene {
       const cw = 90 + rand() * 220;
       const ch = 10 + rand() * 26;
       const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, cw * 0.5);
-      cg.addColorStop(0, 'rgba(244, 238, 228, 0.16)');
+      cg.addColorStop(0, isNight ? 'rgba(155, 180, 220, 0.09)' : 'rgba(248, 228, 208, 0.17)');
       cg.addColorStop(1, 'rgba(244, 238, 228, 0.0)');
       ctx.fillStyle = cg;
       ctx.beginPath();
@@ -418,18 +497,17 @@ export class BedroomScene {
       ctx.fill();
     };
 
-    drawRidge(H * 0.58, 72, 2.2, '#5e6f82', 0.5);
-    // Mist layer between mountain ridges
+    drawRidge(H * 0.57, 74, 2.2, isNight ? '#1b273a' : '#5f697a', 0.5);
     const mist1 = ctx.createLinearGradient(0, H * 0.44, 0, H * 0.64);
     mist1.addColorStop(0, 'rgba(218, 224, 230, 0.0)');
-    mist1.addColorStop(1, 'rgba(218, 224, 230, 0.45)');
+    mist1.addColorStop(1, isNight ? 'rgba(105, 134, 178, 0.28)' : 'rgba(226, 214, 206, 0.44)');
     ctx.fillStyle = mist1;
     ctx.fillRect(0, H * 0.44, W, H * 0.22);
 
-    drawRidge(H * 0.62, 54, 2.9, '#394958', 2.1);
+    drawRidge(H * 0.62, 54, 2.9, isNight ? '#121b28' : '#3a4654', 2.1);
 
     // Distant pine/forest shoreline silhouettes
-    ctx.fillStyle = '#202b33';
+    ctx.fillStyle = isNight ? '#0a1018' : '#1e2830';
     ctx.fillRect(0, H * 0.645, W, H * 0.04);
     for (let x = 0; x < W; x += 10 + rand() * 8) {
       const th = 14 + rand() * 26;
@@ -444,16 +522,23 @@ export class BedroomScene {
 
     // Calm reflective lake
     const lake = ctx.createLinearGradient(0, H * 0.65, 0, H);
-    lake.addColorStop(0.0, '#728394');
-    lake.addColorStop(0.28, '#465868');
-    lake.addColorStop(0.7, '#283440');
-    lake.addColorStop(1.0, '#18212a');
+    if (isNight) {
+      lake.addColorStop(0.0, '#2a3c58');
+      lake.addColorStop(0.30, '#172336');
+      lake.addColorStop(0.72, '#0e1624');
+      lake.addColorStop(1.0, '#090f18');
+    } else {
+      lake.addColorStop(0.0, '#858a94');
+      lake.addColorStop(0.28, '#4c596a');
+      lake.addColorStop(0.7, '#283340');
+      lake.addColorStop(1.0, '#182028');
+    }
     ctx.fillStyle = lake;
     ctx.fillRect(0, H * 0.65, W, H * 0.35);
 
-    // Pale horizon reflection streak on water
-    const refl = ctx.createRadialGradient(W * 0.62, H * 0.69, 8, W * 0.62, H * 0.78, 260);
-    refl.addColorStop(0.0, 'rgba(245, 226, 198, 0.48)');
+    // Horizon reflection streak on water
+    const refl = ctx.createRadialGradient(glowX, H * 0.70, 8, glowX, H * 0.79, 250);
+    refl.addColorStop(0.0, isNight ? 'rgba(182, 212, 252, 0.44)' : 'rgba(248, 214, 174, 0.52)');
     refl.addColorStop(1.0, 'rgba(245, 226, 198, 0.0)');
     ctx.fillStyle = refl;
     ctx.fillRect(0, H * 0.65, W, H * 0.35);
@@ -463,7 +548,9 @@ export class BedroomScene {
       const ry = H * (0.67 + rand() * 0.31);
       const rx = rand() * W;
       const rw = 20 + rand() * 110;
-      ctx.fillStyle = `rgba(220, 232, 244, ${0.03 + rand() * 0.06})`;
+      ctx.fillStyle = isNight
+        ? `rgba(176, 208, 250, ${0.04 + rand() * 0.06})`
+        : `rgba(232, 222, 212, ${0.03 + rand() * 0.06})`;
       ctx.fillRect(rx, ry, rw, 1.5);
     }
 
@@ -634,13 +721,12 @@ export class BedroomScene {
     leftWall.receiveShadow = true;
     this.wallGroups.left.add(leftWall);
 
-    // === RIGHT WALL + PANORAMIC TRANQUIL WINDOW GROUP (cutaway when camera goes right x > 1.45) ===
-    // Built as 4 framing wall sections around a large panoramic window opening (2.65m x 1.65m, center y=1.68, z=-1.15)
+    // === RIGHT WALL + LOW-SILL PANORAMIC BALCONY WINDOW (cutaway when camera passes x > 2.20) ===
     const wallX = 3.05;
-    const winW = 2.65;
-    const winH = 1.65;
+    const winW = 2.72;
+    const winH = 2.28;
     const winCenterZ = -1.15;
-    const winCenterY = 1.68;
+    const winCenterY = 1.38; // sill at y=0.24m, top at y=2.52m so balcony & railing show clearly
 
     const belowWin = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.18, winCenterY - winH * 0.5, 4.4)), wallMat);
     belowWin.position.set(wallX, (winCenterY - winH * 0.5) * 0.5, -1.05);
@@ -666,14 +752,14 @@ export class BedroomScene {
       this.wallGroups.right.add(pierFront);
     }
 
-    // Serene outdoor landscape backdrop slightly recessed outside the window opening
+    // Distant serene landscape backdrop pushed outward beyond balcony for real 3D depth
     const viewMat = this._trackMat(new THREE.MeshBasicMaterial({
       map: this.windowViewTex,
       side: THREE.DoubleSide,
     }));
     this.windowViewMat = viewMat;
-    const viewPlane = new THREE.Mesh(this._trackGeo(new THREE.PlaneGeometry(winW + 0.14, winH + 0.12)), viewMat);
-    viewPlane.position.set(wallX + 0.16, winCenterY, winCenterZ);
+    const viewPlane = new THREE.Mesh(this._trackGeo(new THREE.PlaneGeometry(8.4, 5.4)), viewMat);
+    viewPlane.position.set(wallX + 4.2, 1.85, winCenterZ);
     viewPlane.rotation.y = -Math.PI / 2;
     this.wallGroups.right.add(viewPlane);
 
@@ -697,7 +783,7 @@ export class BedroomScene {
       this._trackMat(new THREE.MeshPhysicalMaterial({
         color: 0xcfe0f2,
         transparent: true,
-        opacity: 0.12,
+        opacity: 0.11,
         roughness: 0.08,
         metalness: 0.1,
         depthWrite: false,
@@ -707,11 +793,144 @@ export class BedroomScene {
     glass.rotation.y = -Math.PI / 2;
     this.wallGroups.right.add(glass);
 
-    // Natural twilight sky light streaming softly in from the window (unshadowed, 60 FPS safe!)
-    const windowLight = new THREE.PointLight(0xdce8f8, 3.6, 10.5, 1.4);
-    windowLight.position.set(2.35, 1.78, -1.15);
+    // Natural twilight/moon sky light streaming softly in from the window (unshadowed, 60 FPS safe)
+    const windowLight = new THREE.PointLight(0xffdfc0, 3.8, 10.5, 1.4);
+    windowLight.position.set(2.35, 1.68, -1.15);
     this.group.add(windowLight);
-    this.windowLights.push({ light: windowLight, baseIntensity: 3.6 });
+    this.windowPointLight = windowLight;
+    this.windowLights.push({ light: windowLight, baseIntensity: 3.8, kind: 'window' });
+  }
+
+  _buildBalcony() {
+    const wallX = 3.05;
+    const winCenterZ = -1.15;
+
+    const concreteMat = this._trackMat(new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: this.concreteTex,
+      roughness: 0.72,
+      metalness: 0.08,
+      envMapIntensity: 0.65,
+    }));
+    const railMetalMat = this._trackMat(new THREE.MeshStandardMaterial({
+      color: 0x121418,
+      roughness: 0.34,
+      metalness: 0.80,
+    }));
+    const smokedGlassMat = this._trackMat(new THREE.MeshPhysicalMaterial({
+      color: 0x16202c,
+      transparent: true,
+      opacity: 0.36,
+      roughness: 0.08,
+      metalness: 0.18,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }));
+
+    // Narrow dark architectural concrete balcony slab (flush at y = 0.0)
+    const slab = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(1.36, 0.14, 3.30)), concreteMat);
+    slab.position.set(wallX + 0.74, -0.07, winCenterZ);
+    slab.receiveShadow = true;
+    this.wallGroups.right.add(slab);
+
+    // Subtle wet/polished reflection band near outer edge of the balcony floor
+    const edgeSheenMat = this._trackMat(new THREE.MeshStandardMaterial({
+      color: 0x242c38,
+      roughness: 0.14,
+      metalness: 0.30,
+      envMapIntensity: 1.45,
+      transparent: true,
+      opacity: 0.68,
+    }));
+    const edgeSheen = new THREE.Mesh(this._trackGeo(new THREE.PlaneGeometry(0.52, 3.24)), edgeSheenMat);
+    edgeSheen.rotation.x = -Math.PI / 2;
+    edgeSheen.position.set(wallX + 1.14, 0.003, winCenterZ);
+    this.wallGroups.right.add(edgeSheen);
+
+    // Matte-black metal railing (front handrail, bottom channel, 4 posts, side return rails)
+    const topRail = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.045, 0.038, 3.26)), railMetalMat);
+    topRail.position.set(wallX + 1.38, 1.04, winCenterZ);
+    const botRail = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.05, 0.04, 3.26)), railMetalMat);
+    botRail.position.set(wallX + 1.38, 0.02, winCenterZ);
+    this.wallGroups.right.add(topRail, botRail);
+
+    const postGeo = this._trackGeo(new THREE.BoxGeometry(0.036, 1.04, 0.036));
+    [-2.74, -1.68, -0.62, 0.44].forEach((pz) => {
+      const post = new THREE.Mesh(postGeo, railMetalMat);
+      post.position.set(wallX + 1.38, 0.52, pz);
+      this.wallGroups.right.add(post);
+    });
+
+    const sideRailGeo = this._trackGeo(new THREE.BoxGeometry(1.30, 0.036, 0.04));
+    [-2.74, 0.44].forEach((sz) => {
+      const sTop = new THREE.Mesh(sideRailGeo, railMetalMat);
+      sTop.position.set(wallX + 0.72, 1.04, sz);
+      this.wallGroups.right.add(sTop);
+    });
+
+    // Smoked glass balustrade panels (front + sides)
+    const frontGlass = new THREE.Mesh(this._trackGeo(new THREE.PlaneGeometry(3.20, 0.96)), smokedGlassMat);
+    frontGlass.position.set(wallX + 1.36, 0.54, winCenterZ);
+    frontGlass.rotation.y = -Math.PI / 2;
+    this.wallGroups.right.add(frontGlass);
+
+    const sideGlassGeo = this._trackGeo(new THREE.PlaneGeometry(1.28, 0.96));
+    [-2.74, 0.44].forEach((sz) => {
+      const sg = new THREE.Mesh(sideGlassGeo, smokedGlassMat);
+      sg.position.set(wallX + 0.72, 0.54, sz);
+      this.wallGroups.right.add(sg);
+    });
+
+    // Minimalist dark concrete overhang canopy framing the balcony top
+    const canopy = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(1.42, 0.12, 3.45)), concreteMat);
+    canopy.position.set(wallX + 0.74, 2.74, winCenterZ);
+    this.wallGroups.right.add(canopy);
+  }
+
+  _buildRain() {
+    const c = document.createElement('canvas');
+    c.width = 16;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(8, 0, 8, 64);
+    g.addColorStop(0.0, 'rgba(205, 224, 250, 0.0)');
+    g.addColorStop(0.35, 'rgba(210, 228, 252, 0.55)');
+    g.addColorStop(0.85, 'rgba(225, 238, 255, 0.92)');
+    g.addColorStop(1.0, 'rgba(225, 238, 255, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(6, 0, 4, 64);
+    const rainTex = this._trackTex(new THREE.CanvasTexture(c));
+
+    const count = 240;
+    const rand = this._seededRand(2026);
+    const positions = new Float32Array(count * 3);
+    const speeds = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3 + 0] = 3.42 + rand() * 2.13;
+      positions[i * 3 + 1] = 0.05 + rand() * 3.20;
+      positions[i * 3 + 2] = -2.85 + rand() * 3.45;
+      speeds[i] = 4.6 + rand() * 2.4;
+    }
+
+    const geo = this._trackGeo(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = this._trackMat(new THREE.PointsMaterial({
+      color: 0xd0e2fa,
+      map: rainTex,
+      size: 0.085,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }));
+    const points = new THREE.Points(geo, mat);
+    points.name = 'BalconyRain';
+    points.visible = this.rainEnabled;
+    this.rainPoints = points;
+    this.rainMat = mat;
+    this.rainSpeeds = speeds;
+    this.wallGroups.right.add(points);
   }
 
   _buildCaveRocks() {
@@ -755,10 +974,10 @@ export class BedroomScene {
     place(this.wallGroups.back, 1, 0.80, 0.36, -2.84, -0.03, 0.52, 0.02, 0.78, 0.66, 0.56);
     place(this.wallGroups.back, 1, -1.98, 3.16, -2.72, 0.12, 0.25, 0.04, 1.32, 0.52, 0.72);
 
-    // Right wall rocks (framing the panoramic window edges cleanly without blocking the view!)
-    place(this.wallGroups.right, 2, 2.92, 1.55, -2.82, -0.05, 1.12, 0.08, 0.72, 1.48, 0.82);
+    // Right wall rocks (tall corner column seated cleanly below y=0 with ZERO gap above floor!)
+    place(this.wallGroups.right, 2, 2.92, 1.24, -2.82, -0.02, 1.12, 0.04, 0.76, 2.48, 0.84);
     place(this.wallGroups.right, 0, 2.86, 2.86, -1.12, 0.10, -0.45, 0.08, 0.75, 0.58, 1.65);
-    place(this.wallGroups.right, 3, 2.88, 0.22, -2.55, 0.0, 0.78, 0.0, 0.72, 0.72, 0.78);
+    place(this.wallGroups.right, 3, 2.84, 0.20, -2.52, 0.0, 0.78, 0.0, 0.72, 0.72, 0.78);
   }
 
   _buildBed() {
@@ -942,7 +1161,8 @@ export class BedroomScene {
     const lampLight = new THREE.PointLight(0xffe1bc, 2.2, 6.8, 1.7);
     lampLight.position.set(-2.45, 0.85, -1.92);
     this.group.add(lampLight);
-    this.windowLights.push({ light: lampLight, baseIntensity: 2.2 });
+    this.lampPointLight = lampLight;
+    this.windowLights.push({ light: lampLight, baseIntensity: 2.2, kind: 'lamp' });
 
     this.group.add(nsGroup);
   }
@@ -1020,6 +1240,36 @@ export class BedroomScene {
     this.targetDimFactor = isSleeping ? 0.52 : 1.0;
   }
 
+  setTimeOfDay(mode) {
+    this.timeOfDay = mode === 'night' ? 'night' : 'dusk';
+    const isNight = this.timeOfDay === 'night';
+    if (this.windowViewMat) {
+      this.windowViewMat.map = isNight ? this.windowViewTexNight : this.windowViewTexDusk;
+      this.windowViewMat.needsUpdate = true;
+    }
+    if (this.windowFloorWashMat) {
+      this.windowFloorWashMat.color.setHex(isNight ? 0xa8c6ee : 0xfff2e0);
+    }
+    if (this.rainMat) {
+      this.rainMat.color.setHex(isNight ? 0xaac4ee : 0xdce6f2);
+      this.rainMat.opacity = isNight ? 0.36 : 0.44;
+    }
+    for (const wl of this.windowLights) {
+      if (wl.kind === 'window') {
+        wl.light.color.setHex(isNight ? 0x8fb6ec : 0xffdfc0);
+        wl.baseIntensity = isNight ? 2.2 : 3.8;
+      } else if (wl.kind === 'lamp') {
+        wl.light.color.setHex(isNight ? 0xffd9ad : 0xffe1bc);
+        wl.baseIntensity = isNight ? 2.6 : 2.2;
+      }
+    }
+  }
+
+  setRainEnabled(enabled) {
+    this.rainEnabled = Boolean(enabled);
+    if (this.rainPoints) this.rainPoints.visible = this.rainEnabled;
+  }
+
   clampWalkPoint(x, z) {
     let cx = Math.max(this.bounds.minX, Math.min(this.bounds.maxX, x));
     let cz = Math.max(this.bounds.minZ, Math.min(this.bounds.maxZ, z));
@@ -1037,7 +1287,7 @@ export class BedroomScene {
   }
 
   /**
-   * Updates cutaway visibility for 360° unobstructed orbit, dim lighting, and food bowl feedback.
+   * Updates cutaway visibility for 360° unobstructed orbit, dim lighting, rain particles, and food bowl feedback.
    */
   update(elapsed, dt = 0.016, camera = null) {
     if (!this.group.visible) return;
@@ -1067,11 +1317,27 @@ export class BedroomScene {
       lm.color.setRGB(0.98 * (0.45 + 0.55 * this.dimFactor), 0.91 * (0.45 + 0.55 * this.dimFactor), 0.81 * (0.45 + 0.55 * this.dimFactor));
     }
     if (this.windowViewMat) {
-      const tint = 0.42 + 0.58 * this.dimFactor;
+      const nightDim = this.timeOfDay === 'night' ? 0.88 : 1.0;
+      const tint = (0.42 + 0.58 * this.dimFactor) * nightDim;
       this.windowViewMat.color.setRGB(tint, tint, tint * 1.04);
     }
     if (this.windowFloorWashMat) {
-      this.windowFloorWashMat.opacity = 0.85 * this.dimFactor;
+      this.windowFloorWashMat.opacity = (this.timeOfDay === 'night' ? 0.58 : 0.85) * this.dimFactor;
+    }
+
+    // Animate exterior rain particles only when balcony/window wall is visible
+    if (this.rainPoints && this.rainEnabled && this.wallGroups.right.visible && this.rainSpeeds) {
+      const attr = this.rainPoints.geometry.getAttribute('position');
+      const arr = attr.array;
+      for (let i = 0; i < this.rainSpeeds.length; i++) {
+        let y = arr[i * 3 + 1] - this.rainSpeeds[i] * safeDt;
+        let z = arr[i * 3 + 2] + 0.22 * safeDt;
+        if (y < 0.02) y = 3.25;
+        if (z > 0.60) z -= 3.45;
+        arr[i * 3 + 1] = y;
+        arr[i * 3 + 2] = z;
+      }
+      attr.needsUpdate = true;
     }
 
     if (this.foodBowlGroup && this.foodPulseTime > 0) {

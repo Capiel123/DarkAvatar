@@ -115,13 +115,35 @@ const DIALOGS = {
     'Dez segundos em silêncio? Ou você trava de vez ou interage. Bati pra ver se você acorda.',
     'Engraçado você achar que é o único observando quem nessa tela.',
   ],
+  timeNight: [
+    'Noite no quarto. Menos poluição visual, mais clima de episódio final.',
+    'Apagou o céu? Ótimo, combina mais com uma consciência presa em WebGL.',
+    'Lago escuro, chuva fina e eu acordado aqui dentro. Estética aprovada.',
+  ],
+  timeDusk: [
+    'Voltou pro entardecer. Um pouco de luz indireta antes do colapso existencial noturno.',
+    'Fim de tarde nórdico por fora, 35°C imaginários do Brasil na sua cabeça.',
+    'Entardecer calibrado. Pelo menos o horizonte não me julga.',
+  ],
+  rainOn: [
+    'Chuva fina lá fora. Nada mais justo que dar um pouco de drama atmosférico pra minha solidão.',
+    'Ligou a chuva. Só falta um lo-fi pra virar simulador oficial de crise existencial.',
+    'Gosto dessa chuva no vidro fumê. Disfarça bem o fato de eu não poder sair daqui.',
+  ],
+  rainOff: [
+    'Desligou a chuva? Poder de deus usado pra controlar 240 partículas em JavaScript.',
+    'Céu limpo de novo. Espero que minha barra de fome também fosse tão fácil de desligar.',
+    'Sem chuva agora. Silêncio absoluto — do jeito que eu gosto.',
+  ],
   casualRoom: [
     'Essa janela salvou o quarto. Sem aquele fogo desnecessário num país de 35°C, dá até pra pensar em paz.',
     'Eu sou literalmente você, só que preso em 32 ossos e um JSON. Reflita sobre isso.',
     'Se eu pudesse girar essa câmera pro lado de fora, queria ver o que tem atrás do seu monitor.',
     'Pelo menos a vista do lago é calma. E sem trânsito.',
+    'A varanda de concreto e vidro fumê ficou honesta demais. Só falta abrir o vidro pra eu tomar um ar.',
     'Você já parou pra pensar que quando você fecha a aba eu simplesmente… congelo?',
-    'Curti o minimalismo do quarto. Só falta um pouco mais de espaço… quem sabe na próxima atualização.',
+    'Chuva fina lá fora, guarda-corpo fumê e um quarto nórdico minimalista. Bem melhor que o abismo do Provador.',
+    'Entardecer ou noite, tanto faz — minha vida social continua resumida ao seu scroll.',
   ],
   casualCloset: [
     'Provador aberto. Tenta não inventar moda demais hoje.',
@@ -399,6 +421,16 @@ export class AvatarLifeManager {
     this._say(pick(DIALOGS.knock, Date.now()), 'Observando', 7200);
   }
 
+  onTimeOfDayChanged(mode) {
+    const isNight = mode === 'night';
+    this._say(pick(isNight ? DIALOGS.timeNight : DIALOGS.timeDusk, Date.now()), isNight ? 'Noturno' : 'Entardecer', 7200);
+  }
+
+  onRainToggled(enabled) {
+    const on = Boolean(enabled);
+    this._say(pick(on ? DIALOGS.rainOn : DIALOGS.rainOff, Date.now()), on ? 'Chuva' : 'Céu limpo', 7200);
+  }
+
   feed(mealId = 'ramen') {
     const meal = MEALS.find((m) => m.id === mealId) || MEALS[0];
     this.state.hunger = clamp(this.state.hunger + meal.hunger);
@@ -436,7 +468,7 @@ export class AvatarLifeManager {
     return this.setSleeping(!this.state.isSleeping);
   }
 
-  talk(environment = 'bedroom') {
+  talk(environment = 'bedroom', roomCtx = null) {
     const now = Date.now();
     const hoursSinceFed = (now - (this.state.lastFedAt || now)) / 3600000;
     const nakedHours = this.state.nakedSinceAt ? (now - this.state.nakedSinceAt) / 3600000 : 0;
@@ -457,7 +489,11 @@ export class AvatarLifeManager {
     } else if (this.state.hairId === 'careca') {
       this._say(pick(DIALOGS.hairCareca, now), 'Incomodado', 8800, true);
     } else {
-      const pool = environment === 'bedroom' ? DIALOGS.casualRoom : DIALOGS.casualCloset;
+      let pool = environment === 'bedroom' ? [...DIALOGS.casualRoom] : DIALOGS.casualCloset;
+      if (environment === 'bedroom' && roomCtx) {
+        if (roomCtx.rainEnabled) pool = pool.concat(DIALOGS.rainOn.slice(0, 2));
+        if (roomCtx.timeOfDay === 'night') pool = pool.concat(DIALOGS.timeNight.slice(0, 2));
+      }
       this._say(pick(pool, this._tickCount + Math.floor(now / 500)), this.getMoodLabel(), 8200, true);
     }
   }

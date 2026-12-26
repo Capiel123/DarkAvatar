@@ -33,6 +33,9 @@ export class CameraController {
 
     this._goalPos = null;
     this._goalTarget = null;
+    this._lastAnchor = null;
+    this._mobileDrawerExpanded = false;
+    this._mobileEnv = 'closet';
     this.activePreset = 'full';
 
     // Stop eased preset transition immediately when the user grabs the camera
@@ -58,14 +61,55 @@ export class CameraController {
     }
   }
 
-  goToPreset(id, instant = false, anchor = null) {
+  _computeFramedPreset(id, anchor = null) {
     const preset = this.presets[id];
-    if (!preset) return;
-    this.activePreset = id;
+    if (!preset) return null;
     const ox = anchor ? anchor.x : 0;
     const oz = anchor ? anchor.z : 0;
     const pos = new THREE.Vector3(preset.position[0] + ox, preset.position[1], preset.position[2] + oz);
     const tgt = new THREE.Vector3(preset.target[0] + ox, preset.target[1], preset.target[2] + oz);
+
+    if (window.innerWidth <= 768 && this._mobileDrawerExpanded) {
+      // Shift framing upward in screen space so the avatar sits cleanly above the mobile bottom sheet
+      let dyTgt = 0;
+      let distScale = 1.0;
+      if (id === 'full') {
+        dyTgt = -0.34;
+        distScale = 1.48;
+      } else if (id === 'upper') {
+        dyTgt = -0.14;
+        distScale = 1.22;
+      } else if (id === 'room') {
+        dyTgt = -0.22;
+        distScale = 1.12;
+      }
+      tgt.y += dyTgt;
+      const offset = pos.clone().sub(tgt).multiplyScalar(distScale);
+      pos.copy(tgt).add(offset);
+    }
+
+    return { pos, tgt };
+  }
+
+  setMobileDrawerState(expanded, env = this._mobileEnv) {
+    const nextExp = Boolean(expanded);
+    const nextEnv = env === 'bedroom' ? 'bedroom' : 'closet';
+    const changed = nextExp !== this._mobileDrawerExpanded || nextEnv !== this._mobileEnv;
+    this._mobileDrawerExpanded = nextExp;
+    this._mobileEnv = nextEnv;
+    if (window.innerWidth <= 768 && changed) {
+      this.setEnvironmentBounds(nextEnv);
+      this.goToPreset(this.activePreset, false, this._lastAnchor);
+    }
+  }
+
+  goToPreset(id, instant = false, anchor = null) {
+    if (!this.presets[id]) return;
+    this.activePreset = id;
+    this._lastAnchor = anchor ? anchor.clone() : null;
+    const framed = this._computeFramedPreset(id, anchor);
+    if (!framed) return;
+    const { pos, tgt } = framed;
     if (instant) {
       this.camera.position.copy(pos);
       this.controls.target.copy(tgt);
@@ -79,13 +123,14 @@ export class CameraController {
   }
 
   setEnvironmentBounds(env) {
+    this._mobileEnv = env === 'bedroom' ? 'bedroom' : 'closet';
     if (env === 'bedroom') {
       this.controls.minDistance = 0.72;
       this.controls.maxDistance = 6.4;
       this.controls.maxPolarAngle = Math.PI * 0.49;
     } else {
       this.controls.minDistance = 0.65;
-      this.controls.maxDistance = 4.4;
+      this.controls.maxDistance = window.innerWidth <= 768 ? 5.4 : 4.4;
       this.controls.maxPolarAngle = Math.PI * 0.515;
     }
     this.controls.update();
@@ -94,6 +139,7 @@ export class CameraController {
   resize(width, height) {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.setEnvironmentBounds(this._mobileEnv);
   }
 
   update(dt) {

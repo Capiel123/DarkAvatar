@@ -520,6 +520,7 @@ export class AvatarManager {
     if (forceImmediateBelt) {
       this.currentBeltMorph = this.targetBeltMorph;
       this.currentHeightBoost = this.targetHeightBoost;
+      this.currentHairClearanceBias = this.targetHairClearanceBias;
       this.root.position.y = this.currentHeightBoost;
       // Sync ALL already-loaded garments so load order never leaves Cinto_Ativo stale at 0!
       for (const cached of this.itemCache.values()) {
@@ -662,44 +663,57 @@ export class AvatarManager {
     for (const { bone, isBack, isSideL, isTip, pitchSign, rollSign } of this.hairBones) {
       const st = this.hairSprings.get(bone.name);
       if (!st) continue;
-      const mult = isTip ? 1.38 : 1.0;
+      const mult = isTip ? 1.32 : 1.0;
+      const rawRoll = (yawVel * 0.030 + accelLocalX * 0.015) * mult;
 
-      // Subtle outward clearance bias so long strands rest OVER relaxed cotton shirt instead of clipping ribs/chest
-      const backClear = isBack ? (0.095 * hBias * (isTip ? 0.55 : 1.0)) : 0.0;
-      const sidePitchClear = !isBack ? (0.085 * hBias * (isTip ? 0.45 : 1.0)) : 0.0;
-      const sideRollClear = !isBack ? (0.068 * hBias * (isTip ? 0.45 : 1.0)) : 0.0;
+      let targetPitch;
+      let targetRoll;
+      let minSideRoll = 0.0;
 
-      const walkBackBias = isWalking && isBack ? 0.042 * mult : 0.0;
-      const targetPitch = Math.max(
-        0.0,
-        Math.min(0.32 * mult, backClear + sidePitchClear + walkBackBias + accelLocalZ * 0.022 * mult),
-      );
-      const rawRoll = (yawVel * 0.036 + accelLocalX * 0.018) * mult;
-      const targetRoll = isBack
-        ? Math.max(-0.18, Math.min(0.18, rawRoll))
-        : isSideL
-          ? Math.max(0.0, Math.min(0.22, rawRoll + 0.02 + sideRollClear))
-          : Math.max(-0.22, Math.min(0.0, rawRoll - 0.02 - sideRollClear));
+      if (isBack) {
+        const backClear = (0.030 + 0.045 * hBias) * (isTip ? 0.35 : 1.0);
+        const walkBackBias = isWalking ? 0.040 * mult : 0.0;
+        targetPitch = Math.max(
+          0.0,
+          Math.min(0.28 * mult, backClear + walkBackBias + Math.max(0, accelLocalZ) * 0.018 * mult),
+        );
+        targetRoll = Math.max(-0.16, Math.min(0.16, rawRoll));
+      } else {
+        // Hair_Side_L/R skins both front chest and 630 back-shoulder verts; gentle negative trail avoids pushing back strands into sleeves
+        const sidePitchBase = -(0.010 + 0.030 * hBias) * (isTip ? 0.38 : 1.0);
+        const walkSideTrail = isWalking ? -0.020 * (isTip ? 0.50 : 1.0) : 0.0;
+        const accelTrail = -Math.max(0, accelLocalZ) * 0.008 * (isTip ? 0.60 : 1.0);
+        targetPitch = Math.max(-0.12, Math.min(0.04, sidePitchBase + walkSideTrail + accelTrail));
 
-      // Calibrated heavier damping for realistic 2A/2B hair weight (blender-animation-principles-joao §5)
-      const stiff = isTip ? 42 : 62;
-      const damp = isTip ? 10.5 : 13.5;
+        const sideRollBase = (0.035 + 0.085 * hBias) * (isTip ? 0.30 : 1.0);
+        const walkSideRoll = (isWalking && hBias > 0.3) ? 0.010 * (isTip ? 0.30 : 1.0) : 0.0;
+        minSideRoll = sideRollBase * 0.85;
+        targetRoll = isSideL
+          ? Math.max(minSideRoll, Math.min(0.22, rawRoll + sideRollBase + walkSideRoll))
+          : Math.max(-0.22, Math.min(-minSideRoll, rawRoll - sideRollBase - walkSideRoll));
+      }
+
+      // Heavy, non-oscillating 2A/2B hair weight damping
+      const stiff = isTip ? 46 : 68;
+      const damp = isTip ? 12.0 : 15.0;
       st.vp += ((targetPitch - st.pitch) * stiff - st.vp * damp) * safeDt;
       st.vr += ((targetRoll - st.roll) * stiff - st.vr * damp) * safeDt;
       st.pitch += st.vp * safeDt;
       st.roll += st.vr * safeDt;
 
-      // Strict anti-collision clamps!
+      // Strict anti-collision clamps
       if (isBack) {
-        st.pitch = Math.max(0.0, Math.min(0.32, st.pitch));
-        st.roll = Math.max(-0.22, Math.min(0.22, st.roll));
+        st.pitch = Math.max(0.0, Math.min(0.30, st.pitch));
+        st.roll = Math.max(-0.18, Math.min(0.18, st.roll));
       } else {
-        st.pitch = Math.max(0.0, Math.min(0.22, st.pitch));
-        st.roll = isSideL ? Math.max(0.0, Math.min(0.22, st.roll)) : Math.max(-0.22, Math.min(0.0, st.roll));
+        st.pitch = Math.max(-0.12, Math.min(0.05, st.pitch));
+        st.roll = isSideL
+          ? Math.max(minSideRoll * 0.8, Math.min(0.22, st.roll))
+          : Math.max(-0.22, Math.min(-minSideRoll * 0.8, st.roll));
       }
 
       if (Math.abs(st.pitch) > 1e-4 || Math.abs(st.roll) > 1e-4) {
-        qTmp.setFromAxisAngle(axisX, pitchSign * (isBack ? st.pitch : st.pitch * 0.65));
+        qTmp.setFromAxisAngle(axisX, pitchSign * st.pitch);
         bone.quaternion.multiply(qTmp);
         qTmp.setFromAxisAngle(axisZ, rollSign * st.roll);
         bone.quaternion.multiply(qTmp);

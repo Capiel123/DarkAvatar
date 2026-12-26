@@ -1597,6 +1597,264 @@ html, body {
   }
 }
 
+/* === DarkAvatar V3.0: Thumb-Zone Quick Dock, Ultra-Slim Mobile Header & Sleek Closet Sheet === */
+.quick-dock {
+  position: fixed;
+  right: calc(var(--sidebar-w) + 30px);
+  bottom: 20px;
+  z-index: 18;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  transition: right 280ms cubic-bezier(0.22, 1, 0.36, 1), bottom 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: auto;
+}
+body.is-sidebar-hidden .quick-dock {
+  right: 20px;
+}
+
+.dock-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 222, 240, 0.18);
+  background: rgba(10, 11, 15, 0.78);
+  color: rgba(226, 232, 244, 0.88);
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  white-space: nowrap;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42);
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease;
+}
+.dock-btn:hover {
+  border-color: rgba(226, 234, 248, 0.42);
+  color: #fff;
+}
+.dock-btn:active {
+  transform: scale(0.96);
+}
+.dock-btn.is-primary {
+  background: rgba(20, 24, 34, 0.88);
+  border-color: rgba(206, 220, 246, 0.32);
+  color: #f2f6ff;
+}
+.dock-btn.is-active {
+  background: rgba(214, 228, 250, 0.22);
+  border-color: rgba(224, 236, 255, 0.62);
+  color: #ffffff;
+}
+.dock-ico {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+}
+
+@media (max-width: 768px) {
+  /* Single ultra-slim top bar leaving upper 2/3 completely clear for face & torso */
+  .hud-top {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    padding: max(8px, env(safe-area-inset-top)) 10px 4px;
+  }
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+  .brand-text {
+    display: none;
+  }
+  .hud-top-actions {
+    width: auto;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  .env-pills,
+  .cam-pills {
+    padding: 2px;
+    gap: 1px;
+  }
+  .env-pills .pill-btn,
+  .cam-pills .pill-btn {
+    padding: 4px 8px;
+    font-size: 9.8px;
+    letter-spacing: 0.02em;
+  }
+  .install-btn {
+    padding: 4px 8px;
+    font-size: 9.8px;
+  }
+
+  /* Hide noisy hints & desktop footer on mobile */
+  .walk-hint,
+  .panel-foot {
+    display: none !important;
+  }
+
+  /* Compact bedroom HUD tucked neatly below slim 1-row header */
+  .life-hud {
+    top: max(48px, calc(env(safe-area-inset-top) + 42px));
+    left: 10px;
+    right: 10px;
+    padding: 6px 9px;
+    gap: 4px;
+  }
+
+  /* Sleeker mobile bottom sheet */
+  .editor-panel {
+    max-height: 37dvh;
+    border-radius: 16px 16px 0 0;
+    border-top: 1px solid rgba(212, 222, 240, 0.14);
+    background: rgba(10, 11, 15, 0.86);
+  }
+  body.is-drawer-tall .editor-panel {
+    max-height: 46dvh;
+  }
+  .editor-panel.is-collapsed {
+    transform: translateY(calc(100% - 44px - env(safe-area-inset-bottom)));
+  }
+  .drawer-handle {
+    padding: 7px 14px 5px;
+    gap: 4px;
+  }
+  .handle-bar {
+    width: 34px;
+    height: 3.5px;
+  }
+  .handle-meta {
+    font-size: 9.8px;
+    letter-spacing: 0.09em;
+  }
+  .mode-switcher {
+    padding: 3px 10px 5px;
+    gap: 4px;
+  }
+  .mode-btn {
+    padding: 5px 4px;
+    font-size: 9.8px;
+    letter-spacing: 0.05em;
+  }
+  .closet-subtabs {
+    padding: 4px 10px;
+    gap: 5px;
+  }
+  .closet-subtabs-scroll .tab-btn {
+    padding: 4px 9px;
+    font-size: 9.4px;
+  }
+  .closet-filters {
+    padding: 3px 10px 2px;
+    gap: 4px;
+  }
+  .filter-pill {
+    padding: 2px 7px;
+    font-size: 9.5px;
+  }
+  .panel-content {
+    padding: 6px 10px 10px;
+  }
+  #closet-grid {
+    gap: 8px;
+  }
+  #closet-grid .garment-card-wrap {
+    flex: 0 0 92px;
+    scroll-snap-align: start;
+  }
+  #closet-grid .garment-card {
+    width: 92px;
+    flex: 0 0 92px;
+    border-radius: 10px;
+    border: 1px solid rgba(212, 222, 240, 0.12);
+  }
+  #closet-grid .garment-card.is-equipped {
+    border-color: rgba(235, 242, 255, 0.85);
+    box-shadow: 0 0 0 1px rgba(235, 242, 255, 0.25), 0 6px 16px rgba(170, 200, 245, 0.22);
+  }
+  #closet-grid .card-meta {
+    padding: 5px 6px;
+  }
+  #closet-grid .card-name {
+    font-size: 10px;
+    text-align: center;
+  }
+  #closet-grid .card-sub,
+  #closet-grid .card-tags {
+    display: none;
+  }
+  #closet-grid .fav-star-btn {
+    width: 18px;
+    height: 18px;
+    top: 4px;
+    left: 4px;
+    font-size: 10px;
+    opacity: 0.65;
+  }
+  #closet-grid .fav-star-btn.is-fav {
+    opacity: 1;
+  }
+  #closet-grid .equipped-badge {
+    width: 15px;
+    height: 15px;
+    top: 5px;
+    right: 5px;
+  }
+
+  /* Thumb-zone floating quick dock at bottom-right */
+  .quick-dock {
+    right: 10px;
+    bottom: calc(38dvh + 10px);
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  body.is-drawer-tall .quick-dock {
+    bottom: calc(47dvh + 10px);
+  }
+  body.is-drawer-collapsed .quick-dock {
+    bottom: calc(54px + env(safe-area-inset-bottom));
+  }
+  .dock-btn {
+    height: 31px;
+    padding: 0 11px;
+    font-size: 10.2px;
+  }
+
+  /* Dialog leaves clean right lane for quick-dock (even with Entardecer / Sem chuva pills) */
+  .avatar-dialog {
+    left: 10px;
+    right: 118px;
+    max-width: none;
+    bottom: calc(38dvh + 10px);
+    padding: 8px 10px;
+  }
+  body.is-drawer-tall .avatar-dialog {
+    bottom: calc(47dvh + 10px);
+  }
+  body.is-drawer-collapsed .avatar-dialog {
+    bottom: calc(54px + env(safe-area-inset-bottom));
+  }
+  .dialog-text {
+    font-size: 11.4px;
+    line-height: 1.36;
+  }
+}
+
 /* Always win over flex/grid layout utilities on both PC & mobile */
 [hidden],
 .is-panel-hidden {

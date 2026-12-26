@@ -14,6 +14,7 @@ export class StageManager {
     this.lightingMode = 'dark';
     this.environmentMode = 'closet';
     this.isSleeping = false;
+    this.timeOfDay = 'dusk';
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -27,7 +28,7 @@ export class StageManager {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x060609);
@@ -90,21 +91,24 @@ export class StageManager {
     this.scene.add(hemi);
     this.hemiLight = hemi;
 
-    // SINGLE shadow-casting DirectionalLight (1024x1024), mirroring Blender Luz_Key
+    // SINGLE shadow-casting DirectionalLight (1024x1024), steeper studio angle so shadow anchors cleanly under boots
     const key = new THREE.DirectionalLight(0xfff0e4, 2.75);
-    key.position.set(-1.65, 2.45, 2.15);
+    key.position.set(-1.15, 3.85, 1.55);
+    key.target.position.set(0, 0.85, 0);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
-    key.shadow.camera.near = 0.7;
-    key.shadow.camera.far = 8.5;
-    key.shadow.camera.left = -1.25;
-    key.shadow.camera.right = 1.25;
-    key.shadow.camera.top = 2.25;
-    key.shadow.camera.bottom = -0.35;
-    key.shadow.bias = -0.0004;
-    key.shadow.normalBias = 0.018;
+    key.shadow.camera.near = 0.5;
+    key.shadow.camera.far = 7.5;
+    key.shadow.camera.left = -1.35;
+    key.shadow.camera.right = 1.35;
+    key.shadow.camera.top = 1.65;
+    key.shadow.camera.bottom = -1.65;
+    key.shadow.bias = -0.00025;
+    key.shadow.normalBias = 0.008;
+    key.shadow.radius = 2.5;
     this.scene.add(key);
     this.scene.add(key.target);
+    key.target.updateMatrixWorld();
     this.keyLight = key;
   }
 
@@ -173,39 +177,43 @@ export class StageManager {
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = 0;
-    floor.receiveShadow = true;
+    floor.receiveShadow = false; // shadowCatcher is the sole Closet shadow receiver (no double-shadow z-fighting)
     this.stageGroup.add(floor);
     this.walkFloor = floor;
     this.floorMat = floorMat;
 
-    // Dedicated lightweight ShadowMaterial catcher so cast shadow from keyLight reads crisply on mobile (zero extra light cost!)
+    // Dedicated lightweight ShadowMaterial catcher for crisp anchored shadow in Closet
+    const shadowCatcherMat = new THREE.ShadowMaterial({ opacity: 0.44, depthWrite: false });
     const shadowCatcher = new THREE.Mesh(
       new THREE.CircleGeometry(4.5, 48),
-      new THREE.ShadowMaterial({ opacity: 0.62, depthWrite: false }),
+      shadowCatcherMat,
     );
     shadowCatcher.rotation.x = -Math.PI / 2;
-    shadowCatcher.position.y = 0.0022;
+    shadowCatcher.position.y = 0.0012;
     shadowCatcher.receiveShadow = true;
     this.stageGroup.add(shadowCatcher);
+    this.shadowCatcher = shadowCatcher;
+    this.shadowCatcherMat = shadowCatcherMat;
 
-    // Lightweight soft contact AO blob under avatar feet (follows avatar smoothly)
+    // Soft contact AO blob anchored right under avatar boots
     const aoCanvas = document.createElement('canvas');
     aoCanvas.width = 128;
     aoCanvas.height = 128;
     const aoCtx = aoCanvas.getContext('2d');
     const aoGrad = aoCtx.createRadialGradient(64, 64, 4, 64, 64, 60);
-    aoGrad.addColorStop(0, 'rgba(0, 0, 0, 0.68)');
-    aoGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.28)');
+    aoGrad.addColorStop(0, 'rgba(0, 0, 0, 0.46)');
+    aoGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.18)');
     aoGrad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
     aoCtx.fillStyle = aoGrad;
     aoCtx.fillRect(0, 0, 128, 128);
     const aoTex = new THREE.CanvasTexture(aoCanvas);
     this.contactShadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.95, 0.95),
+      new THREE.PlaneGeometry(0.68, 0.68),
       new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, depthWrite: false }),
     );
     this.contactShadow.rotation.x = -Math.PI / 2;
-    this.contactShadow.position.y = 0.0025;
+    this.contactShadow.position.y = 0.0018;
+    this.contactShadow.visible = true;
     this.stageGroup.add(this.contactShadow);
 
     // Scrolling treadmill grid overlay for walk-in-place grounding
@@ -370,12 +378,13 @@ export class StageManager {
   }
 
   followTarget(pos) {
+    if (this.environmentMode !== 'closet') return;
     if (this.contactShadow) {
-      this.contactShadow.position.set(pos.x, 0.0025, pos.z);
+      this.contactShadow.position.set(pos.x, 0.0018, pos.z);
     }
     if (!this.keyLight) return;
-    this.keyLight.target.position.set(pos.x, 0.9, pos.z);
-    this.keyLight.position.set(pos.x - 1.65, 2.45, pos.z + 2.15);
+    this.keyLight.target.position.set(pos.x, 0.85, pos.z);
+    this.keyLight.position.set(pos.x - 1.15, 3.85, pos.z + 1.55);
     this.keyLight.target.updateMatrixWorld();
   }
 
@@ -393,6 +402,9 @@ export class StageManager {
     if (this.environmentMode === 'bedroom') return;
     const isFitting = this.lightingMode === 'fitting';
     this.scene.environment = this.envRT.texture;
+    if (this.shadowCatcherMat) {
+      this.shadowCatcherMat.opacity = isFitting ? 0.26 : 0.44;
+    }
     if (isFitting) {
       this.scene.background.setHex(0x2c3038);
       this.scene.fog.color.setHex(0x2c3038);
@@ -428,6 +440,56 @@ export class StageManager {
     }
   }
 
+  _applyBedroomAtmosphere() {
+    if (this.environmentMode !== 'bedroom') return;
+    const isNight = this.timeOfDay === 'night';
+    const sleep = this.isSleeping;
+
+    if (isNight) {
+      this.scene.background.setHex(0x090c14);
+      this.scene.fog.color.setHex(0x0a0e18);
+      this.scene.fog.density = 0.036;
+      this.scene.environmentIntensity = sleep ? 0.42 : 0.74;
+      if (this.hemiLight) {
+        this.hemiLight.color.setHex(0x7e9bc4);
+        this.hemiLight.groundColor.setHex(0x1d1c24);
+        this.hemiLight.intensity = sleep ? 0.24 : 0.56;
+      }
+      if (this.keyLight) {
+        this.keyLight.color.setHex(0xa8c4ec);
+        this.keyLight.intensity = sleep ? 0.72 : 1.48;
+      }
+      this.renderer.toneMappingExposure = sleep ? 0.82 : 1.00;
+    } else {
+      this.scene.background.setHex(0x161922);
+      this.scene.fog.color.setHex(0x181c26);
+      this.scene.fog.density = 0.025;
+      this.scene.environmentIntensity = sleep ? 0.60 : 1.06;
+      if (this.hemiLight) {
+        this.hemiLight.color.setHex(0xd8d6e4);
+        this.hemiLight.groundColor.setHex(0x3b2f26);
+        this.hemiLight.intensity = sleep ? 0.36 : 0.84;
+      }
+      if (this.keyLight) {
+        this.keyLight.color.setHex(0xffe4c4);
+        this.keyLight.intensity = sleep ? 1.12 : 2.50;
+      }
+      this.renderer.toneMappingExposure = sleep ? 0.90 : 1.12;
+    }
+
+    this.bedroom.setTimeOfDay(this.timeOfDay);
+    this.bedroom.setSleepDimming(sleep);
+  }
+
+  setBedroomTimeOfDay(mode) {
+    this.timeOfDay = mode === 'night' ? 'night' : 'dusk';
+    if (this.environmentMode === 'bedroom') {
+      this._applyBedroomAtmosphere();
+    } else {
+      this.bedroom.setTimeOfDay(this.timeOfDay);
+    }
+  }
+
   setEnvironment(env, isSleeping = false) {
     this.environmentMode = env === 'bedroom' ? 'bedroom' : 'closet';
     this.isSleeping = Boolean(isSleeping);
@@ -438,37 +500,34 @@ export class StageManager {
 
     if (inRoom) {
       this.scene.environment = this.bedroom.envRT.texture;
-      this.scene.background.setHex(0x13161c);
-      this.scene.fog.color.setHex(0x141820);
-      this.scene.fog.density = 0.028;
-      this.scene.environmentIntensity = this.isSleeping ? 0.62 : 1.04;
-      if (this.hemiLight) {
-        this.hemiLight.color.setHex(0xc8d6ea);
-        this.hemiLight.groundColor.setHex(0x362d26);
-        this.hemiLight.intensity = this.isSleeping ? 0.38 : 0.85;
-      }
       if (this.keyLight) {
-        this.keyLight.color.setHex(0xf4eadc);
-        this.keyLight.intensity = this.isSleeping ? 1.15 : 2.45;
         this.keyLight.position.set(2.8, 3.0, 2.2);
         this.keyLight.target.position.set(-0.5, 0.8, -0.8);
+        this.keyLight.shadow.camera.near = 0.5;
+        this.keyLight.shadow.camera.far = 11.0;
         this.keyLight.shadow.camera.left = -3.4;
         this.keyLight.shadow.camera.right = 3.4;
         this.keyLight.shadow.camera.top = 2.8;
         this.keyLight.shadow.camera.bottom = -2.8;
+        this.keyLight.shadow.bias = -0.0004;
+        this.keyLight.shadow.normalBias = 0.016;
         this.keyLight.shadow.camera.updateProjectionMatrix();
         this.keyLight.target.updateMatrixWorld();
       }
-      this.renderer.toneMappingExposure = this.isSleeping ? 0.90 : 1.12;
-      this.bedroom.setSleepDimming(this.isSleeping);
+      this._applyBedroomAtmosphere();
     } else {
       if (this.keyLight) {
-        this.keyLight.shadow.camera.left = -1.25;
-        this.keyLight.shadow.camera.right = 1.25;
-        this.keyLight.shadow.camera.top = 2.25;
-        this.keyLight.shadow.camera.bottom = -0.35;
+        this.keyLight.shadow.camera.near = 0.5;
+        this.keyLight.shadow.camera.far = 7.5;
+        this.keyLight.shadow.camera.left = -1.35;
+        this.keyLight.shadow.camera.right = 1.35;
+        this.keyLight.shadow.camera.top = 1.65;
+        this.keyLight.shadow.camera.bottom = -1.65;
+        this.keyLight.shadow.bias = -0.00025;
+        this.keyLight.shadow.normalBias = 0.008;
         this.keyLight.shadow.camera.updateProjectionMatrix();
       }
+      this.followTarget(new THREE.Vector3(0, 0, 0));
       this.setLightingMode(this.lightingMode);
     }
   }
@@ -476,11 +535,7 @@ export class StageManager {
   setSleepDimming(isSleeping) {
     this.isSleeping = Boolean(isSleeping);
     if (this.environmentMode !== 'bedroom') return;
-    this.bedroom.setSleepDimming(this.isSleeping);
-    this.scene.environmentIntensity = this.isSleeping ? 0.62 : 1.04;
-    if (this.hemiLight) this.hemiLight.intensity = this.isSleeping ? 0.38 : 0.85;
-    if (this.keyLight) this.keyLight.intensity = this.isSleeping ? 1.15 : 2.45;
-    this.renderer.toneMappingExposure = this.isSleeping ? 0.90 : 1.12;
+    this._applyBedroomAtmosphere();
   }
 
   getInteractableMeshes() {

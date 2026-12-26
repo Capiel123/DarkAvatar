@@ -61,14 +61,6 @@
           </button>
         </div>
 
-        <button type="button" id="stage-mode-btn" class="install-btn" title="Alternar entre cenário Dark e Provador Neutro">
-          Provador
-        </button>
-
-        <button type="button" id="recenter-btn" class="install-btn" hidden title="Voltar ao centro do palco">
-          Centro
-        </button>
-
         <button type="button" id="install-pwa-btn" class="install-btn" hidden>
           Instalar
         </button>
@@ -79,13 +71,13 @@
       </div>
     </header>
 
-    <!-- Collapsible Inspector Panel (Right sidebar desktop / Bottom drawer mobile) -->
+    <!-- Collapsible Inspector Panel (Right sidebar desktop / Bottom sheet mobile) -->
     <aside id="editor-panel" class="editor-panel" aria-label="Editor do avatar">
       <button type="button" id="mobile-drawer-handle" class="drawer-handle" aria-expanded="true" aria-label="Expandir ou recolher menu">
         <span class="handle-bar" aria-hidden="true"></span>
         <span class="handle-meta">
           <span id="drawer-active-label">Closet · Tronco</span>
-          <span class="handle-hint">recolher</span>
+          <span class="handle-hint">recolher ▾</span>
         </span>
       </button>
 
@@ -110,8 +102,8 @@
         <div id="accessory-subfilters" class="filter-row" hidden></div>
         <div class="filter-row">
           <button type="button" class="filter-pill is-active" data-filter="all">Todos</button>
-          <button type="button" class="filter-pill" data-filter="owned">No Guarda-Roupa</button>
-          <button type="button" class="filter-pill" data-filter="favorites">★ Favoritos</button>
+          <button type="button" class="filter-pill" data-filter="owned">Meus</button>
+          <button type="button" class="filter-pill" data-filter="favorites">★ Favs</button>
         </div>
       </div>
 
@@ -191,13 +183,30 @@
           <span id="anim-status">Idle ativo</span>
         </span>
         <div class="foot-actions">
-          <button type="button" id="anim-toggle-btn" class="foot-chip" title="Alternar entre Idle e Caminhada">
-            Andar
-          </button>
           <span id="belt-status" class="foot-meta">Cinto_Ativo · 1.0</span>
         </div>
       </footer>
     </aside>
+
+    <!-- Thumb-zone quick action dock (bottom-right on mobile & left of sidebar on desktop) -->
+    <div id="quick-dock" class="quick-dock" role="toolbar" aria-label="Ações rápidas">
+      <button type="button" id="rain-toggle-btn" class="dock-btn is-active" hidden title="Ativar ou desativar chuva na varanda">
+        Chuva
+      </button>
+      <button type="button" id="time-mode-btn" class="dock-btn" hidden title="Alternar entre Entardecer e Noite">
+        Entardecer
+      </button>
+      <button type="button" id="stage-mode-btn" class="dock-btn" title="Alternar entre cenário Dark e Provador Neutro">
+        Provador
+      </button>
+      <button type="button" id="recenter-btn" class="dock-btn" hidden title="Voltar ao centro do palco">
+        Centro
+      </button>
+      <button type="button" id="anim-toggle-btn" class="dock-btn is-primary" title="Alternar entre Idle e Caminhada">
+        <svg class="dock-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8.6" cy="2.8" r="1.4" fill="currentColor"/><path d="M6.4 6.2l2.1-1 1.6 2.1 1.8.8M8.5 5.2L7.3 9.2l2.6 2 .9 3M7.3 9.2L5.5 13.8" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="anim-toggle-label">Andar</span>
+      </button>
+    </div>
 
     <!-- Bedroom Life Needs HUD (visible in Quarto mode — ultra clean mobile layout) -->
     <section id="life-hud" class="life-hud" hidden aria-label="Status e ações do quarto">

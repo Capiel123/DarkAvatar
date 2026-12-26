@@ -1,4 +1,4 @@
-const CACHE_NAME = 'darkavatar-v18';
+const CACHE_NAME = 'darkavatar-v19';
 
 const APP_SHELL = [
   './',
