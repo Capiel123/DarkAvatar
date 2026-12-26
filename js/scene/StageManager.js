@@ -170,32 +170,49 @@ export class StageManager {
     this.stageGroup = new THREE.Group();
     this.stageGroup.name = 'DarkGothicStage';
 
-    // V3.1 — Porta física para o Acervo (fenda escura com luz fria vazando pelas bordas)
+    // V3.1.1 — Porta arquitetônica no fim do palco Dark (conectada à borda do piso)
     {
       const dg = new THREE.Group();
-      dg.position.set(-2.6, 0, -2.95);
-      dg.lookAt(0, 0, 0);
-      const dark = new THREE.MeshStandardMaterial({ color: 0x030304, roughness: 0.5, metalness: 0.6 });
-      const cold = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xa6d6ff).multiplyScalar(1.3), toneMapped: false });
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.4, 0.1), dark);
-      slab.position.y = 1.2;
+      dg.position.set(0, 0, -5.65);
+      const portalWallMat = new THREE.MeshStandardMaterial({ color: 0x0e1015, roughness: 0.78, metalness: 0.18 });
+      const doorLeafMat = new THREE.MeshStandardMaterial({ color: 0x050608, roughness: 0.48, metalness: 0.55 });
+      const handleMat = new THREE.MeshStandardMaterial({ color: 0x9aa2ad, roughness: 0.28, metalness: 0.9 });
+      const cold = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xa6d6ff).multiplyScalar(1.35), toneMapped: false });
+
+      // Monólito/parede de fim de cenário + soleira + batente
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.85, 0.28), portalWallMat);
+      wall.position.set(0, 1.425, -0.14);
+      dg.add(wall);
+      const threshold = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.03, 0.55), portalWallMat);
+      threshold.position.set(0, 0.015, 0.14);
+      dg.add(threshold);
+
+      // Folha da porta real + puxador vertical + fenda de luz fria
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(1.02, 2.42, 0.08), doorLeafMat);
+      slab.position.set(0, 1.22, 0.02);
       slab.userData.interactable = 'door_acervo';
       dg.add(slab);
-      [-0.49, 0.49].forEach((x) => {
-        const e = new THREE.Mesh(new THREE.BoxGeometry(0.025, 2.42, 0.03), cold);
-        e.position.set(x, 1.21, 0.06);
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.42, 0.045), handleMat);
+      handle.position.set(0.36, 1.1, 0.08);
+      dg.add(handle);
+
+      [-0.52, 0.52].forEach((x) => {
+        const e = new THREE.Mesh(new THREE.BoxGeometry(0.02, 2.44, 0.03), cold);
+        e.position.set(x, 1.22, 0.055);
         dg.add(e);
       });
-      const top = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.025, 0.03), cold);
-      top.position.set(0, 2.42, 0.06);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.02, 0.03), cold);
+      top.position.set(0, 2.44, 0.055);
       dg.add(top);
-      const hit = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.6, 0.5), new THREE.MeshBasicMaterial({ visible: false }));
-      hit.position.y = 1.3;
+
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.6, 0.6), new THREE.MeshBasicMaterial({ visible: false }));
+      hit.position.set(0, 1.3, 0.1);
       hit.userData.interactable = 'door_acervo';
       dg.add(hit);
+
       this.darkInteractables = [slab, hit];
       this.stageGroup.add(dg);
-      this.acervoDoorPos = new THREE.Vector3(-2.6, 0, -2.95);
+      this.acervoDoorPos = new THREE.Vector3(0, 0, -5.65);
     }
 
     const floorTex = this._buildFloorTexture();
@@ -534,28 +551,28 @@ export class StageManager {
 
     if (this.environmentMode === 'acervo') {
       this.scene.environment = this.acervo.envRT.texture;
-      this.scene.background.setHex(0x0b0d10);
-      this.scene.fog.color.setHex(0x0b0d10);
-      this.scene.fog.density = 0.016;
-      this.scene.environmentIntensity = 0.85;
+      this.scene.background.setHex(0x20242c);
+      this.scene.fog.color.setHex(0x20242c);
+      this.scene.fog.density = 0.010;
+      this.scene.environmentIntensity = 1.25;
       if (this.hemiLight) {
-        this.hemiLight.color.setHex(0xc4d0de);
-        this.hemiLight.groundColor.setHex(0x16181c);
-        this.hemiLight.intensity = 0.5;
+        this.hemiLight.color.setHex(0xdce6f2);
+        this.hemiLight.groundColor.setHex(0x3a3e46);
+        this.hemiLight.intensity = 1.08;
       }
       if (this.keyLight) {
-        this.keyLight.color.setHex(0xdfe9f5);
-        this.keyLight.intensity = 3.4;
-        this.keyLight.position.set(0.8, 6.0, 0.9);
-        this.keyLight.target.position.set(0, 0, -0.3);
+        this.keyLight.color.setHex(0xeef5fc);
+        this.keyLight.intensity = 3.3;
+        this.keyLight.position.set(0.9, 6.2, 1.1);
+        this.keyLight.target.position.set(0, 0.2, -0.2);
         const sc = this.keyLight.shadow.camera;
-        sc.near = 1.0; sc.far = 12.0; sc.left = -5; sc.right = 5; sc.top = 5; sc.bottom = -5;
+        sc.near = 1.0; sc.far = 13.0; sc.left = -5.2; sc.right = 5.2; sc.top = 5.2; sc.bottom = -5.2;
         this.keyLight.shadow.bias = -0.0003;
-        this.keyLight.shadow.normalBias = 0.02;
+        this.keyLight.shadow.normalBias = 0.018;
         sc.updateProjectionMatrix();
         this.keyLight.target.updateMatrixWorld();
       }
-      this.renderer.toneMappingExposure = 1.12;
+      this.renderer.toneMappingExposure = 1.18;
       return;
     }
 

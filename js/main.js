@@ -140,6 +140,7 @@ async function boot() {
   dracoLoader.setDecoderPath(config.dracoDecoderPath);
   const gltfLoader = new GLTFLoader();
   gltfLoader.setDRACOLoader(dracoLoader);
+  stage.acervo.gltfLoader = gltfLoader;
 
   let animMgr = null;
   let walkTarget = null;
@@ -334,8 +335,9 @@ async function boot() {
       tx = c.x;
       tz = c.z;
     } else {
+      const maxR = onArrive ? 5.2 : R_WALK;
       const r = Math.hypot(x, z);
-      const scale = r > R_WALK ? R_WALK / r : 1;
+      const scale = r > maxR ? maxR / r : 1;
       tx = x * scale;
       tz = z * scale;
     }
@@ -600,7 +602,7 @@ async function boot() {
       stage.acervo.slideRack(dx < 0 ? -1 : 1);
       return;
     }
-    if (Math.hypot(dx, dy) >= 7 || dtMs >= 320) return;
+    if (Math.hypot(dx, dy) >= 14 || dtMs >= 480) return;
 
     const rect = canvas.getBoundingClientRect();
     ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -616,7 +618,7 @@ async function boot() {
         const itemId = hits[0].object?.userData?.itemId;
         if (kind === 'door_acervo') {
           const d = stage.acervoDoorPos;
-          walkTo(d.x * 0.9, d.z * 0.8, () => { faceToward(d.x, d.z); transitionTo('acervo'); });
+          walkTo(d.x, d.z + 0.85, () => { faceToward(d.x, d.z); transitionTo('acervo'); });
           return;
         }
         if (kind === 'door_exit') {
