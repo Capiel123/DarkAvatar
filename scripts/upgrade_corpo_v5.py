@@ -212,7 +212,7 @@ def main():
         ax = abs(bx)
         dx, dy, dz = body_v5_delta_blender(bx, by, bz)
 
-        # Nose bridge straightening (fills concavity around bz=1.622..1.646 matching bq4dyh.jpg)
+        # Nose bridge straightening & refined upper width (matching 1v1ekt.jpg)
         if 1.590 < bz < 1.652 and ax < 0.025 and by < -0.140:
             bridge_z = _smoothstep(1.608, 1.620, bz) * (1.0 - _smoothstep(1.642, 1.651, bz))
             bridge_x = _gauss(ax, 0.0, 0.0095)
@@ -220,34 +220,39 @@ def main():
             t_lin = max(0.0, min(1.0, (1.646 - bz) / (1.646 - 1.603)))
             target_y = -0.1564 + t_lin * (-0.1746 - (-0.1564))
             if by > target_y:
-                dy += (target_y - by) * 0.84 * bridge_z * bridge_x * bridge_y
-            if 0.002 < ax < 0.012:
-                dx += (1.0 if bx > 0 else -1.0) * 0.0012 * bridge_z * _gauss(ax, 0.006, 0.003) * bridge_y
+                dy += (target_y - by) * 0.86 * bridge_z * bridge_x * bridge_y
+            # Subtle upper/mid bridge narrowing (fixes slightly thick bridge between eyebrows)
+            upper_narrow = _smoothstep(1.616, 1.630, bz) * (1.0 - _smoothstep(1.646, 1.652, bz))
+            if 0.0025 < ax < 0.0155:
+                dx -= (1.0 if bx > 0 else -1.0) * 0.0018 * upper_narrow * _gauss(ax, 0.0078, 0.0042) * bridge_y
 
             tip_w = _gauss(bz, 1.6035, 0.0055) * _gauss(ax, 0.0, 0.0085) * _smoothstep(-0.160, -0.170, by)
-            dy -= 0.0012 * tip_w
-            dz += 0.0006 * tip_w
+            dy -= 0.0011 * tip_w
+            dz += 0.0005 * tip_w
             alar_w = _gauss(bz, 1.599, 0.0055) * _gauss(ax, 0.0155, 0.0045) * _smoothstep(-0.150, -0.162, by)
             dx -= (1.0 if bx > 0 else -1.0) * 0.0012 * alar_w
 
-        # Ears: anatomical rounded C-curve human ears matching 18hj50.jpg (NO sharp elf triangle!)
-        if 1.585 < bz < 1.672 and ax > 0.072 and -0.072 < by < 0.025:
+        # Ears: smooth rounded vertical-oval helix & clean lobe-to-jaw transition (matching 8xh9ox.jpg)
+        if 1.582 < bz < 1.678 and ax > 0.070 and -0.075 < by < 0.025:
             sx = 1.0 if bx > 0 else -1.0
-            # Round down the sharp upper-rear corner so helix forms a smooth C-arch
-            top_corner = _smoothstep(1.634, 1.656, bz) * _smoothstep(0.074, 0.090, ax)
-            dz -= 0.0058 * top_corner
-            # Pull the sharpest protruding upper-rear tip gently inward & forward (kills elf ear!)
-            back_tip = _smoothstep(-0.044, -0.020, by) * _smoothstep(1.628, 1.650, bz) * _smoothstep(0.075, 0.092, ax)
-            dy -= 0.0058 * back_tip
-            dx -= sx * 0.0042 * back_tip
-            # Gentle moderate flare at mid-helix so ears stay naturally visible without flaring like wings
-            mid_flare = _gauss(bz, 1.628, 0.016) * _smoothstep(0.074, 0.088, ax) * _smoothstep(-0.064, -0.038, by)
-            dx += sx * 0.0012 * mid_flare
-            # Softly thicken, broaden & lower the rounded earlobe so jaw junction looks finished
-            lobe_z = _gauss(bz, 1.606, 0.011) * _smoothstep(0.073, 0.084, ax) * _smoothstep(-0.066, -0.042, by)
-            dz -= 0.0028 * lobe_z
-            dx += sx * 0.0024 * lobe_z
-            dy += 0.0018 * lobe_z * _smoothstep(-0.056, -0.042, by)
+            # Strongly round down the protruding upper-rear corner/spike (out=(0.0949,-0.0367,1.6349))
+            upper_corner = _smoothstep(1.628, 1.652, bz) * _smoothstep(0.073, 0.088, ax)
+            dz -= 0.0082 * upper_corner
+            back_spike = _smoothstep(-0.048, -0.024, by) * _smoothstep(1.622, 1.644, bz) * _smoothstep(0.074, 0.091, ax)
+            dy -= 0.0095 * back_spike
+            dx -= sx * 0.0072 * back_spike
+            # Gentle rounded vertical oval outer arch (slightly less steep tilt: push upper-back forward, lower-back slightly back)
+            tilt_fix = ((bz - 1.624) / 0.028) * _smoothstep(0.072, 0.086, ax) * _smoothstep(-0.062, -0.030, by)
+            dy -= 0.0038 * max(-1.0, min(1.0, tilt_fix))
+            # Softly broaden/round earlobe & ease forward into jawline (removes dark pinch crease)
+            lobe_z = _gauss(bz, 1.605, 0.013) * _smoothstep(0.071, 0.083, ax) * _smoothstep(-0.068, -0.040, by)
+            dz -= 0.0032 * lobe_z
+            dx += sx * 0.0018 * lobe_z
+            dy += 0.0028 * lobe_z * _smoothstep(-0.058, -0.042, by)
+            # Fill pinched crease directly under earlobe / jaw junction
+            jaw_crease = _gauss(bz, 1.600, 0.010) * _gauss(ax, 0.075, 0.006) * _gauss(by, -0.050, 0.013)
+            dx += sx * 0.0032 * jaw_crease
+            dy -= 0.0022 * jaw_crease
 
         # Subtle clavicle ridge & lower-pectoral crispness (matching r1e4dm.jpg)
         if 1.24 < bz < 1.48 and ax < 0.22 and by < -0.06:
@@ -276,6 +281,106 @@ def main():
     moved_body = apply_vertex_delta(body, face_and_body_delta)
     moved_legs = apply_vertex_delta(legs, lambda p: body_v5_delta_blender(p.x, p.y, p.z))
     print(f"  moved body verts={moved_body}, legs verts={moved_legs}")
+
+    # Targeted Laplacian smoothing on outer ear helix & earlobe-to-jaw junction (kills sharp elf tip & dark crease)
+    bm_ear = bmesh.new()
+    bm_ear.from_mesh(body.data)
+    bm_ear.verts.ensure_lookup_table()
+    b_mw_e = body.matrix_world
+    b_mwi_e = b_mw_e.inverted()
+    ear_mask = {}
+    for v in bm_ear.verts:
+        p = b_mw_e @ v.co
+        ax = abs(p.x)
+        if 1.588 < p.z < 1.668 and ax > 0.0725 and -0.072 < p.y < 0.015:
+            # Stronger smoothing on outer upper-rear helix & lower jaw-lobe junction
+            w_outer = _smoothstep(0.0725, 0.082, ax) * _smoothstep(1.588, 1.600, p.z) * (1.0 - _smoothstep(1.656, 1.668, p.z))
+            w_jaw = _gauss(p.z, 1.602, 0.012) * _gauss(ax, 0.076, 0.006) * _gauss(p.y, -0.050, 0.014)
+            w = min(1.0, max(w_outer * 0.62, w_jaw * 0.72))
+            if w > 0.02:
+                ear_mask[v.index] = w
+    if ear_mask:
+        for _ in range(6):
+            new_pos = {}
+            for vi, w in ear_mask.items():
+                v = bm_ear.verts[vi]
+                nb = [e.other_vert(v).co for e in v.link_edges]
+                if not nb:
+                    continue
+                avg = sum(nb, Vector()) / len(nb)
+                new_pos[vi] = v.co.lerp(avg, w * 0.42)
+            for vi, np_co in new_pos.items():
+                bm_ear.verts[vi].co = np_co
+        bm_ear.normal_update()
+        # Keep Basis shape key in sync
+        if body.data.shape_keys and body.data.shape_keys.key_blocks:
+            basis = body.data.shape_keys.key_blocks[0]
+            deltas = {vi: bm_ear.verts[vi].co - basis.data[vi].co for vi in ear_mask}
+            for kb in body.data.shape_keys.key_blocks:
+                for vi, dl in deltas.items():
+                    kb.data[vi].co += dl
+        bm_ear.to_mesh(body.data)
+        body.data.update()
+        print(f"  [V6.1] smoothed {len(ear_mask)} ear/jaw-junction verts (6 Laplacian iters)")
+    bm_ear.free()
+
+    # Smooth Avatar_Corpo_Tornozelo seam normals & positions against Pernas (top) and Pes (bottom)
+    tornozelo = bpy.data.objects.get("Avatar_Corpo_Tornozelo")
+    feet_seam = bpy.data.objects.get("Avatar_Corpo_Pes")
+    if tornozelo and legs and feet_seam:
+        _, legs_bvh = build_world_bvh(legs)
+        _, feet_bvh = build_world_bvh(feet_seam)
+        t_mw = tornozelo.matrix_world
+        t_mwi3 = t_mw.inverted().to_3x3()
+        tornozelo.data.calc_normals_split()
+        t_nrms = []
+        for l in tornozelo.data.loops:
+            v = tornozelo.data.vertices[l.vertex_index]
+            p = t_mw @ v.co
+            n_cur = (t_mw.to_3x3() @ l.normal).normalized()
+            if p.z > 0.105:
+                loc, nrm, _, _ = legs_bvh.find_nearest(p)
+                if nrm is not None:
+                    n_ref = nrm.normalized()
+                    if n_ref.dot(n_cur) < 0.0:
+                        n_ref = -n_ref
+                    bw = _smoothstep(0.105, 0.155, p.z)
+                    n_cur = n_cur.lerp(n_ref, bw * 0.95).normalized()
+            elif p.z < 0.068:
+                loc, nrm, _, _ = feet_bvh.find_nearest(p)
+                if nrm is not None:
+                    n_ref = nrm.normalized()
+                    if n_ref.dot(n_cur) < 0.0:
+                        n_ref = -n_ref
+                    bw = 1.0 - _smoothstep(0.042, 0.068, p.z)
+                    n_cur = n_cur.lerp(n_ref, bw * 0.95).normalized()
+            t_nrms.append((t_mwi3 @ n_cur).normalized())
+        tornozelo.data.use_auto_smooth = True
+        tornozelo.data.normals_split_custom_set(t_nrms)
+        tornozelo.data.update()
+        # Also blend matching boundary normals on Pernas bottom ring so both sides agree
+        _, torn_bvh = build_world_bvh(tornozelo)
+        l_mw = legs.matrix_world
+        l_mwi3 = l_mw.inverted().to_3x3()
+        legs.data.calc_normals_split()
+        l_nrms = []
+        for l in legs.data.loops:
+            v = legs.data.vertices[l.vertex_index]
+            p = l_mw @ v.co
+            n_cur = (l_mw.to_3x3() @ l.normal).normalized()
+            if p.z < 0.178:
+                loc, nrm, _, _ = torn_bvh.find_nearest(p)
+                if nrm is not None:
+                    n_ref = nrm.normalized()
+                    if n_ref.dot(n_cur) < 0.0:
+                        n_ref = -n_ref
+                    bw = 1.0 - _smoothstep(0.130, 0.178, p.z)
+                    n_cur = n_cur.lerp(n_ref, bw * 0.50).normalized()
+            l_nrms.append((l_mwi3 @ n_cur).normalized())
+        legs.data.use_auto_smooth = True
+        legs.data.normals_split_custom_set(l_nrms)
+        legs.data.update()
+        print("  [V6.1] matched split normals across Pernas <-> Tornozelo <-> Pes seam")
 
     # Keep Marca_Barba untouched so it matches the restored original mouth & chin
 
@@ -713,12 +818,14 @@ def main():
             groin = _gauss(ax, 0.0, 0.065) * _gauss(p.z, 0.875, 0.055) * _smoothstep(-0.03, -0.10, p.y)
             m_body_warm[i] = min(1.0, chest * 0.72 + clav_warm * 0.78 + delt_warm * 0.48 + stern * 0.48 + armpit * 0.72 + elbow * 0.55 + groin * 0.58)
 
-            # Subtle veins on forearms, dorsal hands & biceps (matching 18hj50.jpg)
-            if 0.24 < ax < 0.62 and 1.15 < p.z < 1.48:
-                arm_v1 = math.exp(-((p.z - (1.355 - (ax - 0.26) * 0.18) + 0.008 * math.sin(ax * 38.0)) / 0.0065) ** 2) * _smoothstep(-0.03, -0.08, p.y)
-                arm_v2 = math.exp(-((p.z - (1.325 - (ax - 0.28) * 0.24) - 0.007 * math.cos(ax * 44.0)) / 0.0060) ** 2) * _smoothstep(-0.02, -0.07, p.y)
-                hand_v = _smoothstep(0.49, 0.54, ax) * (1.0 - _smoothstep(0.60, 0.635, ax)) * (0.5 + 0.5 * math.sin(p.y * 190.0 + ax * 40.0)) * _smoothstep(0.01, -0.04, p.y)
-                m_veins[i] = min(1.0, (arm_v1 * 0.85 + arm_v2 * 0.65) * _smoothstep(0.24, 0.30, ax) * (1.0 - _smoothstep(0.55, 0.61, ax)) + hand_v * 0.55)
+            # Noticeable realistic veins on forearms, inner elbow/biceps & dorsal hands (matching 8xh9ox.jpg & ejb6ev.jpg)
+            if 0.22 < ax < 0.63 and 1.15 < p.z < 1.50:
+                arm_v1 = math.exp(-((p.z - (1.356 - (ax - 0.26) * 0.17) + 0.007 * math.sin(ax * 38.0)) / 0.0085) ** 2) * _smoothstep(0.00, -0.065, p.y)
+                arm_v2 = math.exp(-((p.z - (1.326 - (ax - 0.28) * 0.22) - 0.006 * math.cos(ax * 44.0)) / 0.0075) ** 2) * _smoothstep(0.01, -0.055, p.y)
+                # Cephalic / biceps inner-elbow vein fork
+                bic_v = math.exp(-((p.z - (1.375 - (ax - 0.24) * 0.09)) / 0.0085) ** 2) * _smoothstep(0.22, 0.28, ax) * (1.0 - _smoothstep(0.39, 0.45, ax)) * _smoothstep(-0.01, -0.06, p.y)
+                hand_v = _smoothstep(0.49, 0.535, ax) * (1.0 - _smoothstep(0.60, 0.635, ax)) * (0.45 + 0.55 * math.sin(p.y * 195.0 + ax * 42.0)) * _smoothstep(0.02, -0.035, p.y)
+                m_veins[i] = min(1.0, (arm_v1 * 0.95 + arm_v2 * 0.78) * _smoothstep(0.23, 0.29, ax) * (1.0 - _smoothstep(0.55, 0.61, ax)) + bic_v * 0.85 + hand_v * 0.78)
 
             # Facial & ear cavity AO (nostrils, ear concha, mouth corners, under-chin)
             nostril = _gauss(ax, 0.0095, 0.0045) * _gauss(p.z, 1.596, 0.0040) * _smoothstep(-0.155, -0.166, p.y)
@@ -790,19 +897,19 @@ def main():
         lip_col = np.array([0.52, 0.27, 0.26], dtype=np.float32)
         orb_col = np.array([0.34, 0.26, 0.24], dtype=np.float32)
         warm_col = np.array([0.63, 0.31, 0.25], dtype=np.float32)
-        vein_col = np.array([0.24, 0.37, 0.42], dtype=np.float32)  # subtle blue-green vein undertone
+        vein_col = np.array([0.18, 0.33, 0.40], dtype=np.float32)  # readable blue-green vein undertone
         cav_col = np.array([0.16, 0.12, 0.11], dtype=np.float32)
 
         a = a * (1.0 - 0.075 * bm_blush[..., None]) + blush_col * (0.075 * bm_blush[..., None])
         a = a * (1.0 - 0.11 * bm_warm[..., None]) + warm_col * (0.11 * bm_warm[..., None])
         a = a * (1.0 - 0.12 * bm_eyeao[..., None]) + orb_col * (0.12 * bm_eyeao[..., None])
         a = a * (1.0 - 0.24 * bm_lips[..., None]) + lip_col * (0.24 * bm_lips[..., None])
-        a = a * (1.0 - 0.11 * bm_veins_all[..., None]) + vein_col * (0.11 * bm_veins_all[..., None])
+        a = a * (1.0 - 0.28 * bm_veins_all[..., None]) + vein_col * (0.28 * bm_veins_all[..., None])
         a = a * (1.0 - 0.18 * bm_cavity[..., None]) + cav_col * (0.18 * bm_cavity[..., None])
         # Subtle expression marks (15–20% max opacity so avatar stays young & natural)
         a = a * (1.0 - 0.17 * bm_expr[..., None]) + orb_col * (0.17 * bm_expr[..., None])
         # Very light sculptural AO shading along clavicles & lower pec crease
-        a = a * (1.0 - 0.09 * bm_relief[..., None])
+        a = a * (1.0 - 0.11 * bm_relief[..., None])
 
         out_skin = Image.fromarray((np.clip(a, 0, 1) * 255.0 + 0.5).astype(np.uint8), mode="RGB")
         replace_blender_image_with_pil(skin_albedo_img, out_skin, os.path.join(tmp_dir, "avatar_skin_albedo.png"), "sRGB")
@@ -813,17 +920,17 @@ def main():
         npil = blender_img_to_pil(skin_nrm_img).convert("RGB").resize((1024, 1024), Image.Resampling.LANCZOS)
         npil = npil.filter(ImageFilter.GaussianBlur(radius=0.55))
         n_arr = np.array(npil, dtype=np.float32) / 255.0
-        # Combine selective height field (relief + veins + nail grooves + soft expression creases) -> tangent-space delta
+        # Combine selective height field (relief + stronger raised veins + nail grooves + soft expression creases)
         h_extra = (
-            bm_relief * 0.42
-            + bm_veins_all * 0.28
-            + bm_nails_all * 0.35
+            bm_relief * 0.52
+            + bm_veins_all * 0.95
+            + bm_nails_all * 0.42
             - bm_expr * 0.22
         ).astype(np.float32)
         gy_e, gx_e = np.gradient(h_extra)
-        # Blend gently into existing normal map (normalized)
-        nx = (n_arr[..., 0] * 2.0 - 1.0) - gx_e * 2.1
-        ny = (n_arr[..., 1] * 2.0 - 1.0) + gy_e * 2.1
+        # Blend cleanly into existing normal map (normalized)
+        nx = (n_arr[..., 0] * 2.0 - 1.0) - gx_e * 3.4
+        ny = (n_arr[..., 1] * 2.0 - 1.0) + gy_e * 3.4
         nz = (n_arr[..., 2] * 2.0 - 1.0)
         nl = np.maximum(np.sqrt(nx * nx + ny * ny + nz * nz), 1e-6)
         n_out = np.stack([(nx / nl) * 0.5 + 0.5, (ny / nl) * 0.5 + 0.5, (nz / nl) * 0.5 + 0.5], axis=-1)
@@ -940,6 +1047,38 @@ def main():
                 cnt += 1
         return cnt
 
+    # Canonical unified widow's-peak hairline (shared with tied hair & buzzcut!)
+    def widow_peak_z(x):
+        ax = abs(x)
+        peak = -0.0085 * math.exp(-((ax / 0.017) ** 2))
+        temple = 0.0040 * math.exp(-(((ax - 0.040) / 0.018) ** 2))
+        side_drop = -0.026 * _smoothstep(0.038, 0.076, ax)
+        return 1.699 + peak + temple + side_drop
+
+    # Reshape Cabelo_Longo_Base_Raiz frontal border to widow's peak & eliminate the 2.2cm rectangular jump!
+    rc_mw = root_cap.matrix_world
+    rc_mwi = rc_mw.inverted()
+    bm_rc = bmesh.new()
+    bm_rc.from_mesh(root_cap.data)
+    bm_rc.verts.ensure_lookup_table()
+    rc_front_bnd = {v.index for v in bm_rc.verts if any(e.is_boundary for e in v.link_edges) and (rc_mw @ v.co).y < -0.068 and (rc_mw @ v.co).z > 1.655}
+    for v in bm_rc.verts:
+        p = rc_mw @ v.co
+        if p.y < -0.068 and p.z > 1.640:
+            z_line = widow_peak_z(p.x)
+            if v.index in rc_front_bnd:
+                p.z = z_line
+            elif p.z < z_line:
+                p.z = z_line + 0.001
+            elif p.z < z_line + 0.032:
+                t_b = _smoothstep(z_line + 0.032, z_line, p.z)
+                p.z = p.z * (1.0 - t_b * 0.5) + max(p.z, z_line + 0.003) * (t_b * 0.5)
+        v.co = rc_mwi @ p
+    bm_rc.normal_update()
+    bm_rc.to_mesh(root_cap.data)
+    bm_rc.free()
+    root_cap.data.update()
+
     def hair_snap_fn(obj, is_cap=False):
         def _df(p):
             if p.z < 1.56:
@@ -952,21 +1091,28 @@ def main():
                 n_out = -n_out
             sd = (p - loc).dot(n_out)
             if is_cap:
-                if sd < 0.0035:
-                    target = loc + n_out * 0.0040
+                # Hug skull closely so hair root cap NEVER looks detached/floating on forehead or sides!
+                target_sd = max(0.0016, min(0.0036, sd))
+                if abs(target_sd - sd) > 1e-4:
+                    target = loc + n_out * target_sd
                     return target.x - p.x, target.y - p.y, target.z - p.z
                 return None
             # Main hair mesh: keep forehead ridge comfortably outside skull (zero V-notch)
-            if p.z > 1.63 and p.y < -0.10 and abs(p.x) < 0.06 and sd < 0.008:
-                target = loc + n_out * 0.0085
+            if p.z > 1.63 and p.y < -0.10 and abs(p.x) < 0.06 and sd < 0.0065:
+                target = loc + n_out * 0.0070
                 return target.x - p.x, target.y - p.y, target.z - p.z
-            if sd < 0.005:
-                target = loc + n_out * 0.0065
+            if sd < 0.0045:
+                target = loc + n_out * 0.0058
                 return target.x - p.x, target.y - p.y, target.z - p.z
-            # Only gently tame extreme crown outliers (prevents horizontal helmet ridge on back of head)
-            if p.z > 1.65 and sd > 0.032:
+            # Pull floating temple/side hair cards closer to head (fixes detached sides!)
+            if p.z > 1.60 and p.y < -0.005 and abs(p.x) > 0.055 and sd > 0.014:
+                side_w = _smoothstep(1.60, 1.64, p.z) * _smoothstep(0.055, 0.072, abs(p.x))
+                pull = (sd - 0.013) * side_w * 0.62
+                return -n_out.x * pull, -n_out.y * pull, -n_out.z * pull
+            # Gently tame extreme crown outliers (prevents horizontal helmet ridge on back of head)
+            if p.z > 1.65 and sd > 0.028:
                 zone = _smoothstep(1.65, 1.72, p.z)
-                pull = (sd - 0.028) * zone * 0.45
+                pull = (sd - 0.025) * zone * 0.52
                 return -n_out.x * pull, -n_out.y * pull, -n_out.z * pull
             return None
         return apply_vertex_delta(obj, _df)
@@ -1081,40 +1227,38 @@ def main():
         out_hc = Image.fromarray((ha * 255.0 + 0.5).astype(np.uint8), mode="RGB")
         replace_blender_image_with_pil(hcol_img, out_hc, os.path.join(tmp_dir, "hair_long_color.png"), "sRGB")
 
-    # Rounded organic center-forehead hairline seal inside original hair_scalp_root_rgba UV mask (NO boxy edge!)
+    # Crisp organic 3D-rasterized widow's-peak hairline alpha directly on Cabelo_Longo_Base_Raiz (NO boxy cutout, NO blurry sides!)
     root_img = bpy.data.images.get("hair_scalp_root_rgba")
     if root_img:
-        rpil = blender_img_to_pil(root_img).convert("RGBA")
-        rw, rh = rpil.size
-        rarr = np.array(rpil, dtype=np.float32) / 255.0
-        alpha_orig = np.clip(rarr[..., 3], 0.0, 1.0)
-        alpha_max = np.array(
-            Image.fromarray((alpha_orig * 255.0 + 0.5).astype(np.uint8), mode="L").filter(ImageFilter.MaxFilter(5)),
-            dtype=np.float32,
-        ) / 255.0
+        rw, rh = root_img.size[0], root_img.size[1]
+        rc_alpha_v = np.zeros(len(root_cap.data.vertices), dtype=np.float32)
+        for i, v in enumerate(root_cap.data.vertices):
+            p = rc_mw @ v.co
+            if p.y < -0.045:
+                zl = widow_peak_z(p.x)
+                # Tight crisp natural fade over 9mm right along the widow's peak (zero smeared forehead blur!)
+                rc_alpha_v[i] = _smoothstep(zl - 0.002, zl + 0.007, p.z)
+            else:
+                rc_alpha_v[i] = 1.0
+        r512, rvalid = rasterize_vertex_scalar_to_uv(root_cap, rc_alpha_v, 512)
+        r512_d = dilate_rgb(r512[..., None], rvalid, iters=6)[..., 0]
+        r_pil = Image.fromarray((np.clip(r512_d, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8), mode="L")
+        r_pil = r_pil.filter(ImageFilter.GaussianBlur(radius=0.8)).resize((rw, rh), Image.Resampling.BILINEAR)
+        alpha_final = np.array(r_pil, dtype=np.float32) / 255.0
+        # Subtle organic hair-strand micro-edge breakup (very restrained, NOT pineapple baby hairs!)
         yy, xx = np.mgrid[0:rh, 0:rw].astype(np.float32)
         u = xx / rw
-        v_pil = yy / rh
-        # Elliptical soft crown seal matching real rounded hairline (zero straight horizontal cut)
-        du = (u - 0.752) / 0.068
-        dv = (v_pil - 0.495) / 0.088
-        ell = du * du + dv * dv
-        crown_soft = np.clip(1.0 - (ell - 0.35) / 0.85, 0.0, 1.0)
-        # Subtle organic hair-part wisp along front edge
-        edge_noise = 0.06 * np.sin(u * 2.0 * math.pi * 46.0) + 0.035 * np.cos(u * 2.0 * math.pi * 92.0)
-        notch_fill = np.clip((0.92 - ell + edge_noise) / 0.38, 0.0, 1.0)
-        alpha = alpha_orig * (1.0 - crown_soft) + alpha_max * crown_soft
-        alpha = np.maximum(alpha, notch_fill * 0.96)
-        alpha_pil = Image.fromarray((np.clip(alpha, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8), mode="L")
-        alpha_pil = alpha_pil.filter(ImageFilter.GaussianBlur(radius=2.0))
-        alpha_blur = np.array(alpha_pil, dtype=np.float32) / 255.0
+        wisp = 0.08 * np.sin(u * 2.0 * math.pi * 64.0) + 0.05 * np.cos(u * 2.0 * math.pi * 128.0)
+        edge_zone = np.clip(1.0 - np.abs(alpha_final - 0.5) * 2.4, 0.0, 1.0)
+        alpha_final = np.clip(alpha_final + wisp * edge_zone, 0.0, 1.0)
         rgb = np.zeros((rh, rw, 3), dtype=np.float32)
-        rgb[..., 0] = 0.028
-        rgb[..., 1] = 0.020
-        rgb[..., 2] = 0.016
-        rgba = np.concatenate([rgb, alpha_blur[..., None]], axis=-1)
+        rgb[..., 0] = 0.025
+        rgb[..., 1] = 0.018
+        rgb[..., 2] = 0.014
+        rgba = np.concatenate([rgb, alpha_final[..., None]], axis=-1)
         out_rt = Image.fromarray((np.clip(rgba, 0, 1) * 255.0 + 0.5).astype(np.uint8), mode="RGBA")
         replace_blender_image_with_pil(root_img, out_rt, os.path.join(tmp_dir, "hair_scalp_root_rgba.png"), "sRGB")
+        print("  [V6.1] baked crisp 3D-rasterized widow's-peak hair_scalp_root_rgba")
 
     # Generate wavy 2A/2B Hair Flow Map (512x512 WebP)
     fsz = 512

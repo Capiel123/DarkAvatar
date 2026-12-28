@@ -1665,11 +1665,17 @@ export class AvatarManager {
       inf[iBic] = (inf[iBic] || 0) + (Math.min(1.0, targetBic) - (inf[iBic] || 0)) * alpha;
     }
 
-    // 2) Shoulder / axilla / pec crease preservation during Knock & Walk
+    // 2) Shoulder / axilla / pec crease preservation during Knock & Walk (synced to garments like regata_ribana!)
     const iSh = dict.Corr_Shoulder_Fold;
     if (iSh !== undefined) {
       const targetSh = isKnocking ? 0.92 : (isWalking ? 0.45 : Math.max(0.0, this.drinkBlend * 0.65));
-      inf[iSh] = (inf[iSh] || 0) + (targetSh - (inf[iSh] || 0)) * alpha;
+      const nextSh = (inf[iSh] || 0) + (targetSh - (inf[iSh] || 0)) * alpha;
+      inf[iSh] = nextSh;
+      for (const entry of this.itemCache.values()) {
+        for (const m of entry.meshes) {
+          this._applyMorphToMesh(m, 'Corr_Shoulder_Fold', nextSh);
+        }
+      }
     }
 
     // 3) Hip / glute roundness preservation linked to UpLeg swing in Mixamo_Walk
