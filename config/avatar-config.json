@@ -1,6 +1,6 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V3.2",
+  "version": "V4.0",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
@@ -237,6 +237,40 @@
       }
     },
     {
+      "id": "preso_coque",
+      "group": "preso",
+      "variantLabel": "Coque Baixo",
+      "label": "Coque Baixo",
+      "subtitle": "Preso · Xuxinha Cetim",
+      "type": "glb",
+      "path": "./assets/models/cabelo_preso_coque.glb",
+      "showRootCap": true,
+      "default": false,
+      "thumbCamera": {
+        "azimuth": 132,
+        "elevation": 8,
+        "distanceScale": 1.12,
+        "targetYOffset": -0.02
+      }
+    },
+    {
+      "id": "preso_rabo",
+      "group": "preso",
+      "variantLabel": "Rabo de Cavalo",
+      "label": "Rabo de Cavalo",
+      "subtitle": "Preso · Xuxinha Cetim",
+      "type": "glb",
+      "path": "./assets/models/cabelo_preso_rabo.glb",
+      "showRootCap": true,
+      "default": false,
+      "thumbCamera": {
+        "azimuth": 138,
+        "elevation": 6,
+        "distanceScale": 1.24,
+        "targetYOffset": -0.06
+      }
+    },
+    {
       "id": "zero",
       "label": "Corte Zero",
       "subtitle": "Raspado · Degradê",
@@ -327,81 +361,81 @@
       ]
     },
     "acervo": {
-      "label": "Acervo",
+      "label": "Livre",
       "position": [
         0.55,
-        1.58,
-        3.85
+        1.56,
+        3.25
       ],
       "target": [
         0.0,
-        1.0,
-        -0.35
+        1.02,
+        0.0
       ]
     },
     "espelho": {
       "label": "Espelho",
       "position": [
-        0.45,
-        1.52,
-        1.35
+        -0.35,
+        1.55,
+        1.85
       ],
       "target": [
-        0.0,
-        0.75,
-        -2.05
+        -0.15,
+        0.85,
+        -2.85
       ]
     },
     "arara": {
       "label": "Arara",
       "position": [
-        -0.65,
-        1.55,
-        1.55
+        -1.25,
+        1.58,
+        1.35
       ],
       "target": [
-        -2.95,
-        1.35,
+        -3.82,
+        1.4,
         0.45
       ]
     },
     "totem": {
       "label": "Totem",
       "position": [
-        -0.95,
+        -1.35,
         1.48,
-        -0.65
+        -1.25
       ],
       "target": [
-        -2.35,
-        1.25,
-        -2.85
+        -2.85,
+        1.28,
+        -3.7
       ]
     },
     "caixa": {
       "label": "Caixa",
       "position": [
-        1.75,
+        2.25,
         1.52,
-        0.15
+        1.35
       ],
       "target": [
-        3.15,
+        3.92,
         0.96,
-        -0.15
+        1.15
       ]
     },
     "estatua": {
       "label": "Estátua",
       "position": [
-        0.55,
-        1.42,
-        0.35
+        0.65,
+        1.48,
+        -0.35
       ],
       "target": [
-        2.25,
-        0.85,
-        -2.05
+        2.55,
+        0.82,
+        -2.55
       ]
     }
   },

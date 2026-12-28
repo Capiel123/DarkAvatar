@@ -13,6 +13,8 @@ import { AvatarLifeManager } from './life/AvatarLifeManager.js';
 import { WeatherSyncManager } from './env/WeatherSyncManager.js';
 
 const UPDATE_LOG_KEY = 'darkavatar_update_log';
+const ACTIVE_OUTFIT_KEY = 'darkavatar_active_outfit_v1';
+const NPC_AUTONOMY_KEY = 'darkavatar_npc_autonomy';
 
 function appendUpdateLog(version, eventText) {
   try {
@@ -104,7 +106,7 @@ function registerPWA(onLogEvent = () => {}) {
 }
 
 async function boot() {
-  let appVersion = 'V3.2';
+  let appVersion = 'V4.0';
   let ui;
   const logUpdate = (eventText) => {
     const list = appendUpdateLog(appVersion, eventText);
@@ -173,7 +175,40 @@ async function boot() {
 
   const avatar = new AvatarManager(stage.scene, gltfLoader, config, ({ beltMorph }) => {
     ui?.updateBeltStatus(beltMorph);
-  });
+  }, stage.pbrLib);
+
+  const loadSavedActiveOutfit = () => {
+    try {
+      const raw = localStorage.getItem(ACTIVE_OUTFIT_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+  const saveActiveOutfit = (showDialog = false) => {
+    try {
+      const state = avatar.exportOutfitState();
+      state.savedAt = Date.now();
+      localStorage.setItem(ACTIVE_OUTFIT_KEY, JSON.stringify(state));
+      userOutfitBeforeNpc = null;
+      lastNpcClimateProfile = null;
+      if (showDialog) life.onOutfitSaved?.();
+      return state;
+    } catch {
+      return null;
+    }
+  };
+
+  let npcAutonomyEnabled = true;
+  try {
+    const savedNpc = localStorage.getItem(NPC_AUTONOMY_KEY);
+    if (savedNpc !== null) npcAutonomyEnabled = savedNpc === 'true';
+  } catch {}
+  let npcAutonomyPausedUntil = 0;
+  let lastNpcClimateProfile = null;
+  let userOutfitBeforeNpc = null;
 
   let currentEnv = 'closet';
 
@@ -223,9 +258,26 @@ async function boot() {
     ui?.setWalkUIState(mode === 'walk', dist > 0.35);
   };
 
+  const restoreUserOutfitIfNpcSwapped = async () => {
+    if (!userOutfitBeforeNpc) return;
+    const backup = userOutfitBeforeNpc;
+    userOutfitBeforeNpc = null;
+    lastNpcClimateProfile = null;
+    await avatar.applyOutfitState(backup);
+    ui?.syncEquipped(avatar.equippedIds);
+    ui?.setActiveHair(avatar.hairOptionId);
+    ui?.setBeardState(avatar.beardEnabled);
+    ui?.updateBeltStatus(avatar.currentBeltMorph);
+    life.syncOutfitState(getOutfitSummary(), true);
+  };
+
   const applyEnvironment = (env) => {
     const next = env === 'bedroom' || env === 'acervo' ? env : 'closet';
+    const prevEnv = currentEnv;
     currentEnv = next;
+    if (prevEnv === 'bedroom' && next !== 'bedroom' && userOutfitBeforeNpc) {
+      restoreUserOutfitIfNpcSwapped().catch(() => {});
+    }
     walkTarget = null;
     walkArrive = null;
     walkInPlace = false;
@@ -246,8 +298,8 @@ async function boot() {
       avatar.sleepBlend = 0;
       avatar.root.rotation.set(0, 0.2, 0);
       avatar.root.position.set(ACERVO_POSITIONS.spawn.x, avatar.currentHeightBoost, ACERVO_POSITIONS.spawn.z);
-      ui?.setActiveAcervoShortcut(null);
-      camCtrl.goToPreset('acervo', true, new THREE.Vector3(0, 0, 0));
+      ui?.setActiveAcervoShortcut('acervo');
+      camCtrl.goToPreset('acervo', true, avatar.root.position);
       setAnimState('idle', 'No Acervo');
       life.onEnterAcervo?.();
     } else if (next === 'bedroom') {
@@ -264,6 +316,7 @@ async function boot() {
         setAnimState('idle', 'No Quarto');
       }
       stage.followTarget(avatar.root.position);
+      evaluateNpcRoomClothing(climate.getSnapshot(), { isSleeping: life.state.isSleeping });
     } else {
       avatar.setSleeping(false);
       avatar.sleepBlend = 0;
@@ -295,6 +348,9 @@ async function boot() {
     if (next) {
       ui?.setActiveCameraPill('room');
       camCtrl.goToPreset('room', false, new THREE.Vector3(0, 0, 0));
+    }
+    if (currentEnv === 'bedroom') {
+      evaluateNpcRoomClothing(climate.getSnapshot(), { isSleeping: next });
     }
   };
 
@@ -339,6 +395,88 @@ async function boot() {
       climateFirstSync = false;
       if (currentEnv === 'bedroom') life.onClimateSynced(snap);
     }
+    if (currentEnv === 'bedroom' && snap.weather) {
+      evaluateNpcRoomClothing(snap, { isSleeping: life.state.isSleeping });
+    }
+  };
+
+  let npcChanging = false;
+  const evaluateNpcRoomClothing = async (snap, { isSleeping = life.state.isSleeping, force = false } = {}) => {
+    if (npcChanging || !npcAutonomyEnabled || currentEnv !== 'bedroom') return false;
+    if (!force && Date.now() < npcAutonomyPausedUntil) return false;
+    const temp = snap?.weather?.temperature;
+    if (typeof temp !== 'number' || !Number.isFinite(temp)) return false;
+
+    const eq = avatar.equippedIds;
+    const want = new Set(eq);
+    let profile = null;
+
+    if (isSleeping && temp >= 25) {
+      profile = 'sleep_hot';
+      for (const id of ['camiseta_reserva_chumbo', 'regata_ribana', 'calca_carpenter', 'calca_jeans_reta', 'cinto_piramide', 'cinto_base', 'bota_dr_martens', 'tenis_airforce1_branco', 'meia_nike_branca', 'meia_calabasas']) {
+        want.delete(id);
+      }
+      want.add('shorts_nike_preto');
+    } else if (!isSleeping && temp >= 28) {
+      profile = 'hot';
+      const hasHeavy = ['camiseta_reserva_chumbo', 'calca_carpenter', 'calca_jeans_reta', 'bota_dr_martens'].some((id) => eq.has(id));
+      if (hasHeavy || (!eq.has('regata_ribana') && !eq.has('shorts_nike_preto'))) {
+        want.delete('camiseta_reserva_chumbo');
+        want.delete('calca_carpenter');
+        want.delete('calca_jeans_reta');
+        want.delete('bota_dr_martens');
+        want.delete('tenis_airforce1_branco');
+        want.delete('cinto_piramide');
+        want.delete('cinto_base');
+        want.add('regata_ribana');
+        want.add('shorts_nike_preto');
+      }
+    } else if (!isSleeping && temp >= 25) {
+      profile = 'warm';
+      if (eq.has('camiseta_reserva_chumbo')) {
+        want.delete('camiseta_reserva_chumbo');
+        want.add('regata_ribana');
+      }
+    } else if (!isSleeping && (temp <= 19 || (snap.isRaining && temp <= 22))) {
+      profile = 'cool';
+      if (!eq.has('camiseta_reserva_chumbo')) {
+        want.delete('regata_ribana');
+        want.add('camiseta_reserva_chumbo');
+      }
+      if (!eq.has('calca_carpenter') && !eq.has('calca_jeans_reta')) {
+        want.delete('shorts_nike_preto');
+        want.add('calca_jeans_reta');
+      }
+    }
+
+    if (!profile || (!force && profile === lastNpcClimateProfile)) return false;
+    const validIds = new Set((config.items || []).map((i) => i.id));
+    const filteredWant = Array.from(want).filter((id) => validIds.has(id));
+    const changed = filteredWant.length !== eq.size || filteredWant.some((id) => !eq.has(id));
+    if (!changed) {
+      lastNpcClimateProfile = profile;
+      return false;
+    }
+
+    npcChanging = true;
+    try {
+      if (!userOutfitBeforeNpc) {
+        userOutfitBeforeNpc = avatar.exportOutfitState();
+      }
+      const nextState = {
+        ...avatar.exportOutfitState(),
+        equippedIds: filteredWant,
+      };
+      await avatar.applyOutfitState(nextState);
+      ui?.syncEquipped(avatar.equippedIds);
+      ui?.updateBeltStatus(avatar.currentBeltMorph);
+      life.syncOutfitState(getOutfitSummary(), true);
+      lastNpcClimateProfile = profile;
+      life.onNpcAutoChange?.(profile, snap);
+      return true;
+    } finally {
+      npcChanging = false;
+    }
   };
 
   const performDrink = (drinkId = 'agua') => {
@@ -366,6 +504,7 @@ async function boot() {
       const c = stage.acervo.clampWalkPoint(x, z);
       tx = c.x;
       tz = c.z;
+      ui?.setActiveAcervoShortcut('acervo');
     } else if (currentEnv === 'bedroom') {
       if (avatar.isSleeping) setSleepState(false);
       const c = stage.bedroom.clampWalkPoint(x, z);
@@ -406,13 +545,15 @@ async function boot() {
   const equipFromAcervo = async (id, name) => {
     const equippedNow = await avatar.toggleItem(id);
     ui.syncEquipped(avatar.equippedIds);
+    saveActiveOutfit(false);
     life.onItemToggled(id, equippedNow, getOutfitSummary());
     if (equippedNow) life.onAcervoEquip?.(id, name);
   };
   const acervoShortcut = (id) => {
     if (currentEnv !== 'acervo') return;
     ui?.setActiveAcervoShortcut(id);
-    camCtrl.goToPreset(id, false, new THREE.Vector3(0, 0, 0));
+    const anchor = id === 'acervo' ? avatar.root.position : new THREE.Vector3(0, 0, 0);
+    camCtrl.goToPreset(id, false, anchor);
   };
 
   ui = new UIController(config, {
@@ -420,11 +561,14 @@ async function boot() {
     onToggleItem: async (id) => {
       const equippedNow = await avatar.toggleItem(id);
       ui.syncEquipped(avatar.equippedIds);
+      if (currentEnv === 'bedroom') npcAutonomyPausedUntil = Date.now() + 20 * 60 * 1000;
+      saveActiveOutfit(false);
       life.onItemToggled(id, equippedNow, getOutfitSummary());
     },
     onSetAttachment: async (id, patch) => {
       await avatar.setItemAttachment(id, patch);
       ui.syncEquipped(avatar.equippedIds);
+      saveActiveOutfit(false);
     },
     getAttachment: (id) => avatar.getItemAttachment(id),
     onSaveOutfit: () => avatar.exportOutfitState(),
@@ -433,24 +577,45 @@ async function boot() {
       ui.syncEquipped(avatar.equippedIds);
       ui.setActiveHair(avatar.hairOptionId);
       ui.setBeardState(avatar.beardEnabled);
+      ui.syncBodySliders(avatar.bodySliderValues);
       ui.updateBeltStatus(avatar.currentBeltMorph);
+      if (currentEnv === 'bedroom') npcAutonomyPausedUntil = Date.now() + 20 * 60 * 1000;
+      saveActiveOutfit(false);
       life.syncOutfitState(getOutfitSummary(), false);
+    },
+    onPersistActiveOutfit: () => {
+      saveActiveOutfit(true);
+    },
+    onToggleNpcAutonomy: (enabled) => {
+      npcAutonomyEnabled = Boolean(enabled);
+      try { localStorage.setItem(NPC_AUTONOMY_KEY, String(npcAutonomyEnabled)); } catch {}
+      if (npcAutonomyEnabled && currentEnv === 'bedroom') {
+        npcAutonomyPausedUntil = 0;
+        evaluateNpcRoomClothing(climate.getSnapshot(), { isSleeping: life.state.isSleeping, force: true });
+      }
+    },
+    onChangeGfxQuality: (mode) => {
+      stage.setGraphicsQuality(mode);
     },
     onSelectHair: async (hairId) => {
       await avatar.setHairOption(hairId);
-      life.onHairChanged(hairId);
+      saveActiveOutfit(false);
+      life.onHairChanged(hairId, climate.getSnapshot());
     },
     onToggleBeard: (isOn) => {
       avatar.setBeardEnabled(isOn);
+      saveActiveOutfit(false);
     },
     onChangeMorph: (key, val) => {
       avatar.setBodyMorph(key, val);
     },
     onChangeSlider: (id, val) => {
       avatar.setBodySlider(id, val);
+      saveActiveOutfit(false);
     },
     onResetMorphs: () => {
       avatar.resetBodyMorphs();
+      saveActiveOutfit(false);
     },
     onToggleWalk: () => {
       resetInactivity();
@@ -504,7 +669,9 @@ async function boot() {
     onToggleTimeOfDay: (mode) => {
       if (mode === 'auto') {
         climate.setMode('auto');
-        applyClimate(climate.getSnapshot());
+        ui.setNpcAutonomyState(npcAutonomyEnabled);
+  ui.setGfxQualityState(stage.post?.qualityMode || 'auto');
+  applyClimate(climate.getSnapshot());
         climate.sync(false, false);
         return;
       }
@@ -560,6 +727,13 @@ async function boot() {
   logUpdate('App iniciado');
   ui.setUpdateLog(getUpdateLog(), appVersion);
 
+  const savedActiveOutfit = loadSavedActiveOutfit();
+  if (savedActiveOutfit?.hairOptionId && config.hairOptions.some((h) => h.id === savedActiveOutfit.hairOptionId)) {
+    avatar.hairOptionId = savedActiveOutfit.hairOptionId;
+  }
+  if (typeof savedActiveOutfit?.beardEnabled === 'boolean') {
+    avatar.beardEnabled = savedActiveOutfit.beardEnabled;
+  }
   ui.setProgress(22, 'Carregando corpo base e esqueleto...');
   const baseInfo = await avatar.loadBase();
   ui.renderBodyMorphSliders(baseInfo.bodySliders.length ? baseInfo.bodySliders : baseInfo.bodyMorphs);
@@ -605,12 +779,35 @@ async function boot() {
     }
   }
 
-  const defaults = config.items.filter((i) => i.defaultEquipped);
-  for (let i = 0; i < defaults.length; i++) {
-    const it = defaults[i];
-    ui.setProgress(52 + Math.round(((i + 1) / defaults.length) * 32), `Equipando ${it.name}...`);
-    await avatar.equipItem(it.id, true);
+  if (savedActiveOutfit && Array.isArray(savedActiveOutfit.equippedIds)) {
+    const validIds = new Set((config.items || []).map((i) => i.id));
+    if (savedActiveOutfit.attachments && typeof savedActiveOutfit.attachments === 'object') {
+      for (const [id, att] of Object.entries(savedActiveOutfit.attachments)) {
+        if (validIds.has(id)) avatar.itemAttachments.set(id, { ...att });
+      }
+    }
+    const toEquip = savedActiveOutfit.equippedIds.filter((id) => validIds.has(id));
+    for (let i = 0; i < toEquip.length; i++) {
+      const it = config.items.find((x) => x.id === toEquip[i]);
+      ui.setProgress(52 + Math.round(((i + 1) / Math.max(1, toEquip.length)) * 32), `Restaurando ${it?.name || toEquip[i]}...`);
+      await avatar.equipItem(toEquip[i], true);
+    }
+    if (savedActiveOutfit.bodySliders && typeof savedActiveOutfit.bodySliders === 'object') {
+      for (const [k, v] of Object.entries(savedActiveOutfit.bodySliders)) {
+        avatar.setBodySlider(k, v);
+      }
+      ui.syncBodySliders(savedActiveOutfit.bodySliders);
+    }
+  } else {
+    const defaults = config.items.filter((i) => i.defaultEquipped);
+    for (let i = 0; i < defaults.length; i++) {
+      const it = defaults[i];
+      ui.setProgress(52 + Math.round(((i + 1) / defaults.length) * 32), `Equipando ${it.name}...`);
+      await avatar.equipItem(it.id, true);
+    }
   }
+  ui.setActiveHair(avatar.hairOptionId);
+  ui.setBeardState(avatar.beardEnabled);
   ui.syncEquipped(avatar.equippedIds);
   ui.updateBeltStatus(avatar.currentBeltMorph);
 
@@ -726,7 +923,7 @@ async function boot() {
       const distToSelf = Math.hypot(hitPoint.x - avatar.root.position.x, hitPoint.z - avatar.root.position.z);
       if (distToSelf > 0.14 && hitPoint.length() <= 4.2 && currentEnv !== 'acervo') {
         walkTo(hitPoint.x, hitPoint.z);
-      } else if (distToSelf > 0.14 && currentEnv === 'acervo' && hitPoint.x > -3.6 && hitPoint.x < 3.6 && hitPoint.z > -3.4 && hitPoint.z < 4.6) {
+      } else if (distToSelf > 0.14 && currentEnv === 'acervo' && hitPoint.x > -4.35 && hitPoint.x < 4.35 && hitPoint.z > -4.25 && hitPoint.z < 4.85) {
         walkTo(hitPoint.x, hitPoint.z);
       }
     }
@@ -763,6 +960,7 @@ async function boot() {
         target: camCtrl.controls.target.toArray().map((n) => Number(n.toFixed(3))),
         preset: camCtrl.activePreset,
       },
+      graphics: stage.getGraphicsDebug(),
       renderInfo: {
         calls: stage.renderer.info.render.calls,
         triangles: stage.renderer.info.render.triangles,
@@ -770,6 +968,19 @@ async function boot() {
         textures: stage.renderer.info.memory.textures,
       },
     }),
+    outfit: {
+      getSaved: () => loadSavedActiveOutfit(),
+      saveNow: () => saveActiveOutfit(false),
+      clearSaved: () => { try { localStorage.removeItem(ACTIVE_OUTFIT_KEY); } catch {} },
+    },
+    npc: {
+      evaluate: (force = true) => evaluateNpcRoomClothing(climate.getSnapshot(), { isSleeping: life.state.isSleeping, force }),
+      getState: () => ({ enabled: npcAutonomyEnabled, lastProfile: lastNpcClimateProfile, hasBackup: Boolean(userOutfitBeforeNpc), pausedUntil: npcAutonomyPausedUntil }),
+    },
+    graphics: {
+      setQuality: (mode) => { ui?.setGfxQualityState(mode); return stage.setGraphicsQuality(mode); },
+      getInfo: () => stage.getGraphicsDebug(),
+    },
     climate: {
       getState: () => climate.getSnapshot(),
       syncNow: () => climate.sync(true, false),
@@ -832,11 +1043,13 @@ async function boot() {
     setHair: async (id) => {
       ui.setActiveHair(id);
       await avatar.setHairOption(id);
-      life.onHairChanged(id);
+      saveActiveOutfit(false);
+      life.onHairChanged(id, climate.getSnapshot());
     },
     toggleItem: async (id) => {
       const resToggle = await avatar.toggleItem(id);
       ui.syncEquipped(avatar.equippedIds);
+      saveActiveOutfit(false);
       life.onItemToggled(id, resToggle, getOutfitSummary());
       return resToggle;
     },
@@ -866,6 +1079,7 @@ async function boot() {
   const startTime = performance.now();
   let lastTime = startTime;
   const curVel = new THREE.Vector3();
+  const headWorldTmp = new THREE.Vector3();
   const loop = (now) => {
     requestAnimationFrame(loop);
     const dt = Math.min((now - lastTime) / 1000, 0.05);
@@ -977,11 +1191,15 @@ async function boot() {
 
     animMgr?.update(dt);
     avatar.applyDrinkPose(dt);
-    avatar.updateHairDynamics(dt, yawVel, accelLocalX, accelLocalZ, isWalking);
     avatar.updateHeadLookAt(dt, camCtrl.camera.position, knockPhase === 'none' && !avatar.isSleeping && avatar.drinkBlend < 0.05);
+    if (avatar.hairOptionId === 'longo' || avatar.hairOptionId === 'preso_rabo') {
+      avatar.root.updateMatrixWorld(true);
+    }
+    avatar.updateHairDynamics(dt, yawVel, accelLocalX, accelLocalZ, isWalking);
     avatar.applySleepPose(dt, elapsed);
     avatar.update(dt);
     camCtrl.update(dt);
+    stage.post?.updateDofState(dt, camCtrl.camera, avatar.getHeadWorldPosition(headWorldTmp), camCtrl.activePreset);
     stage.updateTreadmill(dt, currentEnv === 'closet' && walkInPlace && !walkTarget ? walkSpeed * walkMoveBlend : 0, avatar.root.rotation.y);
     stage.update(elapsed, dt, camCtrl.camera);
 

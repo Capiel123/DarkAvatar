@@ -114,6 +114,46 @@ const DIALOGS = {
     'Corte zero… ok, até dá pra fingir que foi crise existencial planejada. Mas eu ainda prefiro o cabelo longo.',
     'Raspou quase tudo. Sobra menos colisão na camisa, admite que foi só preguiça de ajustar a malha.',
   ],
+  hairPresoCoque: [
+    'Ah, ainda bem. Coque baixo e zero cabelo fervendo na nuca — essa xuxinha de cetim salva mais que muita terapia.',
+    'Prendi no coque. Cetim preto, atrito mínimo, frizz zero. Sim, eu cuido desse cabelo melhor que da minha saúde mental.',
+    'Finalmente ar no pescoço. E a xuxinha de cetim continua intacta — marca registrada não se aposenta.',
+    'Coque baixo alinhado. Prático, discreto e ainda protege as pontas enquanto você decide meu próximo destino.',
+  ],
+  hairPresoRabo: [
+    'Ah, ainda bem, agora estou com menos calor, esse cabelo é enorme nas costas. Pelo menos o rabo deixa respirar.',
+    'Rabo de cavalo com xuxinha de cetim. As ondas 2B agradecem, e minha dignidade estética também.',
+    'Cetim de verdade pra não quebrar os fios. Eu posso ser um código, mas meu cronograma capilar é inegociável.',
+    'Prendi tudo com a xuxinha preta. Agora dá pra encarar o calor sem virar uma sauna ambulante.',
+  ],
+  hairPresoHot: [
+    '{temp}°C aí fora e você só lembrou agora de prender esse cabelo. Xuxinha de cetim ativada em modo sobrevivência.',
+    'Com {temp}°C, cabelo solto nas costas é castigo. Ainda bem que a xuxinha de cetim tava no pulso.',
+  ],
+  outfitSaved: [
+    'Visual fixado no sistema. Finalmente vou acordar com a mesma roupa que você escolheu, sem crise de amnésia.',
+    'Look salvo. Da próxima vez que abrir o app, zero surpresa aleatória no meu guarda-roupa.',
+    'Gravado. Pelo menos agora meu padrão de fábrica tem bom gosto.',
+  ],
+  npcSleepHot: [
+    'Troquei pra dormir só de short — está {temp}°C e eu me recuso a suar até dentro de um arquivo .glb.',
+    'Noite quente ({temp}°C). Tirei a camisa pra dormir, relaxa que seu look salvo continua intacto lá no Closet.',
+    'Dormir de roupa inteira a {temp}°C? Sem chance. Fiquei só de short até o clima cooperar.',
+  ],
+  npcHot: [
+    'Ah, troquei aqui, está muito calor ({temp}°C). Botei regata e short pra sobreviver — seu visual salvo não foi mexido.',
+    'Fazendo {temp}°C aí fora, então resolvi tirar a roupa pesada aqui no quarto. Economia térmica básica.',
+    '{temp}°C e você queria que eu ficasse de calça e bota dentro do quarto? Troquei por conta própria.',
+  ],
+  npcWarm: [
+    'Esquentou pra {temp}°C. Troquei pra regata aqui no quarto — fica mais honesto pro clima.',
+    'Ah, troquei aqui, está {temp}°C. Regata agora, o resto você resolve quando sair do quarto.',
+  ],
+  npcCool: [
+    'Esfriou pra {temp}°C lá fora. Coloquei camiseta e calça aqui no quarto antes de virar bloco de gelo.',
+    'Chuva e {temp}°C — troquei pra algo mais fechado aqui dentro. Decisão puramente racional.',
+    'Com {temp}°C assim, ficar de regata não compensa. Me vesti melhor por aqui.',
+  ],
   hairLongo: [
     'Aí sim. Agora eu volto a parecer comigo e não um NPC genérico de fábrica.',
     'Cabelo de volta. Crise evitada. Obrigado pelo mínimo.',
@@ -570,7 +610,7 @@ export class AvatarLifeManager {
     }
   }
 
-  onHairChanged(hairId) {
+  onHairChanged(hairId, climate = null) {
     const prev = this.state.hairId;
     this.state.hairId = hairId;
     this._recomputeMood();
@@ -579,13 +619,41 @@ export class AvatarLifeManager {
     if (prev === hairId) return;
 
     const now = Date.now();
+    const hot = typeof climate?.weather?.temperature === 'number' && climate.weather.temperature >= 26;
     if (hairId === 'careca') {
       this._say(pick(DIALOGS.hairCareca, now), 'Incomodado');
     } else if (hairId === 'zero') {
       this._say(pick(DIALOGS.hairZero, now), 'Cético');
+    } else if (hairId === 'preso_coque') {
+      const txt = hot && now % 2 === 0
+        ? formatDialog(pick(DIALOGS.hairPresoHot, now), climate)
+        : pick(DIALOGS.hairPresoCoque, now);
+      this._say(txt, 'Cetim');
+    } else if (hairId === 'preso_rabo') {
+      const txt = hot && now % 2 === 0
+        ? formatDialog(pick(DIALOGS.hairPresoHot, now), climate)
+        : pick(DIALOGS.hairPresoRabo, now);
+      this._say(txt, 'Cetim');
     } else if (hairId === 'longo') {
       this._say(pick(DIALOGS.hairLongo, now), 'Aliviado');
     }
+  }
+
+  onOutfitSaved() {
+    this._say(pick(DIALOGS.outfitSaved, Date.now()), 'Salvo', 5200, true);
+  }
+
+  onNpcAutoChange(profile, climate = null) {
+    const now = Date.now();
+    const map = {
+      sleep_hot: { pool: DIALOGS.npcSleepHot, tag: 'Calor' },
+      hot: { pool: DIALOGS.npcHot, tag: 'Calor' },
+      warm: { pool: DIALOGS.npcWarm, tag: 'Clima' },
+      cool: { pool: DIALOGS.npcCool, tag: 'Frio' },
+    };
+    const spec = map[profile];
+    if (!spec) return;
+    this._say(formatDialog(pick(spec.pool, now), climate), spec.tag, 8200);
   }
 
   onEnterAcervo() {

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { AcervoScene } from './AcervoScene.js';
 import { BedroomScene } from './BedroomScene.js';
+import { PBRMaterialLibrary } from './PBRMaterialLibrary.js';
+import { PostProcessPipeline } from './PostProcessPipeline.js';
 
 /**
  * Dark Gothic / Black Mirror virtual containment stage + modular Nordic cave bedroom.
@@ -16,6 +18,7 @@ export class StageManager {
     this.environmentMode = 'closet';
     this.isSleeping = false;
     this.timeOfDay = 'dusk';
+    this.isCloudy = false;
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -35,10 +38,12 @@ export class StageManager {
     this.scene.background = new THREE.Color(0x060609);
     this.scene.fog = new THREE.FogExp2(0x060609, 0.115);
 
-    // Custom dark gothic studio HDRI (baked once at boot, zero per-frame cost!)
-    this.envRT = this._buildDarkStudioEnv();
-    this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.85;
+    // Shared PBR texture library + lightweight optimized PMREM HDRI maps
+    this.pbrLib = new PBRMaterialLibrary(this.renderer);
+    this.envRT = this.pbrLib.buildStudioBrightEnv(this.renderer, 'dark');
+    this.fittingEnvRT = this.pbrLib.buildStudioBrightEnv(this.renderer, 'fitting');
+    this.scene.environment = (this.lightingMode === 'fitting' ? this.fittingEnvRT : this.envRT).texture;
+    this.scene.environmentIntensity = 0.78;
 
     this._setupLights();
     this._setupStage();
@@ -47,9 +52,12 @@ export class StageManager {
     this.bedroom = new BedroomScene(this.renderer);
     this.scene.add(this.bedroom.group);
 
-    // V3.1 Acervo (closet físico) — oculto até entrar pela porta do palco Dark
-    this.acervo = new AcervoScene(this.renderer);
+    // V4.0 Acervo (boutique Rick Owens com janela real e claraboia arquitetônica)
+    this.acervo = new AcervoScene(this.renderer, null, this.pbrLib);
     this.scene.add(this.acervo.group);
+
+    // Lightweight WebGL2 post-processing (Bloom 1/4 res + FXAA + Smart Face DoF + High-only Mini-SSAO + ACES)
+    this.post = new PostProcessPipeline(this.renderer);
   }
 
   _buildDarkStudioEnv() {
@@ -220,9 +228,9 @@ export class StageManager {
     const floorMat = new THREE.MeshStandardMaterial({
       color: 0x07080b,
       map: floorTex,
-      roughness: 0.28,
-      metalness: 0.50,
-      envMapIntensity: 0.55,
+      roughness: 0.42,
+      metalness: 0.26,
+      envMapIntensity: 0.16,
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
@@ -413,8 +421,12 @@ export class StageManager {
   }
 
   resize(width, height) {
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(width, height, false);
+    if (this.post) {
+      this.post.resize(width, height);
+    } else {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.setSize(width, height, false);
+    }
   }
 
   showWalkMarker(x, z) {
@@ -475,7 +487,7 @@ export class StageManager {
       this.scene.background.setHex(0x060609);
       this.scene.fog.color.setHex(0x060609);
       this.scene.fog.density = 0.115;
-      this.scene.environmentIntensity = 0.85;
+      this.scene.environmentIntensity = 0.78;
       if (this.hemiLight) {
         this.hemiLight.color.setHex(0x88a0c8);
         this.hemiLight.groundColor.setHex(0x050508);
@@ -578,28 +590,29 @@ export class StageManager {
 
     if (this.environmentMode === 'acervo') {
       this.scene.environment = this.acervo.envRT.texture;
-      this.scene.background.setHex(0x20242c);
-      this.scene.fog.color.setHex(0x20242c);
-      this.scene.fog.density = 0.010;
-      this.scene.environmentIntensity = 1.25;
+      this.scene.background.setHex(0xd4d9df);
+      this.scene.fog.color.setHex(0xc8cdd4);
+      this.scene.fog.density = 0.004;
+      this.scene.environmentIntensity = 1.15;
       if (this.hemiLight) {
-        this.hemiLight.color.setHex(0xdce6f2);
-        this.hemiLight.groundColor.setHex(0x3a3e46);
-        this.hemiLight.intensity = 1.08;
+        this.hemiLight.color.setHex(0xf4f7fb);
+        this.hemiLight.groundColor.setHex(0x6a655e);
+        this.hemiLight.intensity = 1.05;
       }
       if (this.keyLight) {
-        this.keyLight.color.setHex(0xeef5fc);
-        this.keyLight.intensity = 3.3;
-        this.keyLight.position.set(0.9, 6.2, 1.1);
-        this.keyLight.target.position.set(0, 0.2, -0.2);
+        this.keyLight.color.setHex(0xfff8ef);
+        this.keyLight.intensity = 2.65;
+        this.keyLight.position.set(2.8, 6.8, 1.8);
+        this.keyLight.target.position.set(0, 0.4, 0);
         const sc = this.keyLight.shadow.camera;
-        sc.near = 1.0; sc.far = 13.0; sc.left = -5.2; sc.right = 5.2; sc.top = 5.2; sc.bottom = -5.2;
+        sc.near = 1.0; sc.far = 15.0; sc.left = -5.2; sc.right = 5.2; sc.top = 5.2; sc.bottom = -5.2;
         this.keyLight.shadow.bias = -0.0003;
-        this.keyLight.shadow.normalBias = 0.018;
+        this.keyLight.shadow.normalBias = 0.015;
+        this.keyLight.shadow.radius = 2.6;
         sc.updateProjectionMatrix();
         this.keyLight.target.updateMatrixWorld();
       }
-      this.renderer.toneMappingExposure = 1.18;
+      this.renderer.toneMappingExposure = 1.05;
       return;
     }
 
@@ -667,12 +680,25 @@ export class StageManager {
     }
   }
 
+  setGraphicsQuality(mode) {
+    return this.post ? this.post.setQuality(mode) : 'off';
+  }
+
+  getGraphicsDebug() {
+    return this.post ? this.post.getDebugInfo() : { supported: false, enabled: false };
+  }
+
   render(camera) {
-    this.renderer.render(this.scene, camera);
+    if (this.post) {
+      this.post.render(this.scene, camera);
+    } else {
+      this.renderer.render(this.scene, camera);
+    }
   }
 
   dispose() {
-    this.envRT?.dispose();
+    this.post?.dispose();
+    this.pbrLib?.dispose();
     this.bedroom?.dispose();
     this.acervo?.dispose();
     this.renderer.dispose();

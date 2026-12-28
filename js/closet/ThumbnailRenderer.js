@@ -148,15 +148,19 @@ export class ThumbnailRenderer {
       'Avatar_Sobrancelhas',
       'Avatar_Cilios',
     ]);
-    if (opt.type === 'base_nodes') {
-      (opt.nodes || []).forEach((n) => includeBaseNames.add(n));
+    if (opt.type === 'base_nodes' || opt.showRootCap) {
+      (opt.nodes || ['Cabelo_Longo_Base_Raiz']).forEach((n) => includeBaseNames.add(n));
     }
 
     const matchesSet = (obj, set) => set.has(obj.name) || set.has(obj.parent?.name);
     let headRefBox = null;
+    let refHairMat = null;
 
     baseGltf.scene.traverse((obj) => {
       if (!obj.isMesh && !obj.isSkinnedMesh) return;
+      if (obj.name === 'Cabelo_Longo_2B' || obj.parent?.name === 'Cabelo_Longo_2B') {
+        refHairMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+      }
       if (!matchesSet(obj, includeBaseNames)) return;
       const { mesh, geo, mat } = this._toStaticMesh(obj);
       // Clip body geometry below upper neck/shoulders using a clean horizontal bounding frame
@@ -176,6 +180,26 @@ export class ThumbnailRenderer {
       hGltf.scene.traverse((obj) => {
         if (!obj.isMesh && !obj.isSkinnedMesh) return;
         const { mesh, geo, mat } = this._toStaticMesh(obj);
+        const lowName = String(obj.name || '').toLowerCase();
+        if (lowName.includes('xuxinha')) {
+          const satin = new THREE.MeshPhysicalMaterial({
+            color: 0x0d0f14,
+            roughness: 0.25,
+            metalness: 0.05,
+            sheen: 1.0,
+            sheenRoughness: 0.24,
+            sheenColor: new THREE.Color(0x6d778c),
+            clearcoat: 0.16,
+            clearcoatRoughness: 0.28,
+            envMapIntensity: 1.6,
+          });
+          mesh.material = satin;
+          tempMats.push(satin);
+        } else if (lowName.includes('cabelo_preso') && refHairMat) {
+          const clonedHair = refHairMat.clone();
+          mesh.material = clonedHair;
+          tempMats.push(clonedHair);
+        }
         group.add(mesh);
         tempGeos.push(geo);
         if (Array.isArray(mat)) tempMats.push(...mat);
@@ -183,7 +207,7 @@ export class ThumbnailRenderer {
       });
     }
 
-    // Frame consistently around the head (long hair pulls slightly wider to show waves)
+    // Frame consistently around the head (long hair & ponytail pull wider to show length/scrunchie)
     const eyeCenter = headRefBox
       ? headRefBox.getCenter(new THREE.Vector3())
       : new THREE.Vector3(0, 1.636, 0.138);
@@ -193,10 +217,20 @@ export class ThumbnailRenderer {
           new THREE.Vector3(-0.18, eyeCenter.y - 0.34, -0.15),
           new THREE.Vector3(0.18, eyeCenter.y + 0.14, 0.15),
         )
-      : new THREE.Box3(
-          new THREE.Vector3(-0.145, eyeCenter.y - 0.19, -0.14),
-          new THREE.Vector3(0.145, eyeCenter.y + 0.14, 0.14),
-        );
+      : opt.id === 'preso_rabo'
+        ? new THREE.Box3(
+            new THREE.Vector3(-0.15, eyeCenter.y - 0.36, -0.19),
+            new THREE.Vector3(0.15, eyeCenter.y + 0.14, 0.15),
+          )
+        : opt.id === 'preso_coque'
+          ? new THREE.Box3(
+              new THREE.Vector3(-0.145, eyeCenter.y - 0.19, -0.18),
+              new THREE.Vector3(0.145, eyeCenter.y + 0.14, 0.15),
+            )
+          : new THREE.Box3(
+              new THREE.Vector3(-0.145, eyeCenter.y - 0.19, -0.14),
+              new THREE.Vector3(0.145, eyeCenter.y + 0.14, 0.14),
+            );
 
     const cfg = opt.thumbCamera || { azimuth: 28, elevation: 6, distanceScale: 1.15 };
     const dataUrl = this._captureGroup(group, cfg, tempGeos, tempMats, frameBox);

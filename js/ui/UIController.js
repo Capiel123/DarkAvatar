@@ -34,6 +34,9 @@ export class UIController {
     onToggleRain,
     onDrink,
     onSyncClimate,
+    onPersistActiveOutfit,
+    onToggleNpcAutonomy,
+    onChangeGfxQuality,
     onMobileDrawerToggle,
   }) {
     this.config = config;
@@ -64,6 +67,9 @@ export class UIController {
     this.onDrink = onDrink;
     this.onSyncClimate = onSyncClimate;
     this.onToggleRain = onToggleRain;
+    this.onPersistActiveOutfit = onPersistActiveOutfit;
+    this.onToggleNpcAutonomy = onToggleNpcAutonomy;
+    this.onChangeGfxQuality = onChangeGfxQuality;
     this.onMobileDrawerToggle = onMobileDrawerToggle;
 
     this.panelEl = document.getElementById('editor-panel');
@@ -81,6 +87,10 @@ export class UIController {
     this.beardBtnEl = document.getElementById('beard-toggle');
     this.bmIdleToggleEl = document.getElementById('bm-idle-toggle');
     this.dialogsToggleEl = document.getElementById('dialogs-toggle');
+    this.npcAutonomyToggleEl = document.getElementById('npc-autonomy-toggle');
+    this.gfxQualityRowEl = document.getElementById('gfx-quality-row');
+    this.applyOutfitBtnEl = document.getElementById('apply-outfit-btn');
+    this.hairPresoVariantsEl = document.getElementById('hair-preso-variants');
     this.bmTestBtnEl = document.getElementById('bm-test-btn');
     this.forceUpdateBtnEl = document.getElementById('force-update-btn');
     this.updateLogBoxEl = document.getElementById('update-log-box');
@@ -159,6 +169,7 @@ export class UIController {
     this.activeFilter = 'all'; // 'all' | 'owned' | 'favorites'
     this.activeAccSubfilter = 'all';
     this.activeHairId = config.hairOptions.find((h) => h.default)?.id || config.hairOptions[0]?.id;
+    this.lastPresoVariant = 'preso_coque';
     this.equippedIds = new Set(config.items.filter((i) => i.defaultEquipped).map((i) => i.id));
     this.favoriteItemIds = this._loadFavoriteItems();
     this.savedOutfits = this._loadSavedOutfits();
@@ -462,6 +473,38 @@ export class UIController {
     this.lifeNightBtnEl?.addEventListener('click', () => {
       this.onSimulateNight?.(8);
     });
+    this.applyOutfitBtnEl?.addEventListener('click', () => {
+      this.onPersistActiveOutfit?.();
+      if (this._saveBtnTimer) clearTimeout(this._saveBtnTimer);
+      this.applyOutfitBtnEl.textContent = 'Salvo ✓';
+      this.applyOutfitBtnEl.classList.add('is-saved');
+      this._saveBtnTimer = setTimeout(() => {
+        if (!this.applyOutfitBtnEl) return;
+        this.applyOutfitBtnEl.textContent = 'Salvar visual';
+        this.applyOutfitBtnEl.classList.remove('is-saved');
+      }, 1800);
+    });
+    this.npcAutonomyToggleEl?.addEventListener('click', () => {
+      const nextOn = !this.npcAutonomyToggleEl.classList.contains('is-on');
+      this.setNpcAutonomyState(nextOn);
+      this.onToggleNpcAutonomy?.(nextOn);
+    });
+    this.gfxQualityRowEl?.querySelectorAll('[data-gfx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.gfx;
+        this.setGfxQualityState(mode);
+        this.onChangeGfxQuality?.(mode);
+      });
+    });
+    this.hairPresoVariantsEl?.querySelectorAll('[data-hair-variant]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const vid = btn.dataset.hairVariant;
+        if (!vid || this.activeHairId === vid) return;
+        this.lastPresoVariant = vid;
+        this.setActiveHair(vid);
+        await this.onSelectHair(vid);
+      });
+    });
     this.dialogCloseBtnEl?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.hideDialog();
@@ -588,21 +631,51 @@ export class UIController {
     }
   }
 
+  _isPresoId(hairId) {
+    return hairId === 'preso_coque' || hairId === 'preso_rabo';
+  }
+
+  _presoSubtitle(variantId) {
+    return variantId === 'preso_rabo' ? 'Rabo · Xuxinha Cetim' : 'Coque · Xuxinha Cetim';
+  }
+
   _renderHairCards() {
     this.hairGridEl.innerHTML = '';
     this.hairCardEls.clear();
 
+    const entries = [];
+    let presoAdded = false;
     for (const opt of this.config.hairOptions) {
+      if (opt.group === 'preso') {
+        if (!presoAdded) {
+          presoAdded = true;
+          entries.push({
+            id: 'preso',
+            label: 'Cabelo Preso',
+            subtitle: this._presoSubtitle(this.lastPresoVariant),
+            isPresoGroup: true,
+          });
+        }
+        continue;
+      }
+      entries.push(opt);
+    }
+
+    for (const opt of entries) {
+      const isSelected = opt.isPresoGroup
+        ? this._isPresoId(this.activeHairId)
+        : opt.id === this.activeHairId;
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = `garment-card${opt.id === this.activeHairId ? ' is-equipped' : ''}`;
+      card.className = `garment-card${isSelected ? ' is-equipped' : ''}`;
       card.dataset.hairId = opt.id;
       card.setAttribute('role', 'radio');
-      card.setAttribute('aria-checked', String(opt.id === this.activeHairId));
+      card.setAttribute('aria-checked', String(isSelected));
 
       const wrap = document.createElement('div');
       wrap.className = 'card-thumb-wrap';
-      const url = this.hairThumbUrls.get(opt.id);
+      const thumbKey = opt.isPresoGroup ? this.lastPresoVariant : opt.id;
+      const url = this.hairThumbUrls.get(thumbKey) || (opt.isPresoGroup ? this.hairThumbUrls.get('preso_coque') : null);
       if (url) {
         const img = document.createElement('img');
         img.src = url;
@@ -634,11 +707,15 @@ export class UIController {
 
       card.append(wrap, meta);
       card.addEventListener('click', async () => {
-        if (this.activeHairId === opt.id) return;
-        this.setActiveHair(opt.id);
+        const targetId = opt.isPresoGroup ? this.lastPresoVariant : opt.id;
+        if (this.activeHairId === targetId) {
+          if (opt.isPresoGroup && this.hairPresoVariantsEl) this.hairPresoVariantsEl.hidden = false;
+          return;
+        }
+        this.setActiveHair(targetId);
         card.classList.add('is-loading');
         try {
-          await this.onSelectHair(opt.id);
+          await this.onSelectHair(targetId);
         } finally {
           card.classList.remove('is-loading');
         }
@@ -647,19 +724,59 @@ export class UIController {
       this.hairGridEl.appendChild(card);
       this.hairCardEls.set(opt.id, card);
     }
+    this._syncPresoVariantUI();
+  }
+
+  _syncPresoVariantUI() {
+    const isPreso = this._isPresoId(this.activeHairId);
+    if (isPreso) this.lastPresoVariant = this.activeHairId;
+    if (this.hairPresoVariantsEl) {
+      this.hairPresoVariantsEl.hidden = !isPreso;
+      this.hairPresoVariantsEl.querySelectorAll('[data-hair-variant]').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.hairVariant === this.lastPresoVariant);
+      });
+    }
+    const presoCard = this.hairCardEls.get('preso');
+    if (presoCard) {
+      const sub = presoCard.querySelector('.card-sub');
+      if (sub) sub.textContent = this._presoSubtitle(this.lastPresoVariant);
+      const url = this.hairThumbUrls.get(this.lastPresoVariant);
+      if (url) {
+        const wrap = presoCard.querySelector('.card-thumb-wrap');
+        if (wrap) {
+          wrap.querySelector('.thumb-skeleton')?.remove();
+          let img = wrap.querySelector('img');
+          if (!img) {
+            img = document.createElement('img');
+            img.alt = 'Cabelo Preso';
+            wrap.insertBefore(img, wrap.firstChild);
+          }
+          img.src = url;
+        }
+      }
+    }
   }
 
   setActiveHair(hairId) {
     this.activeHairId = hairId;
+    const isPreso = this._isPresoId(hairId);
+    if (isPreso) this.lastPresoVariant = hairId;
     for (const [id, card] of this.hairCardEls.entries()) {
-      const active = id === hairId;
+      const active = id === 'preso' ? isPreso : id === hairId;
       card.classList.toggle('is-equipped', active);
       card.setAttribute('aria-checked', String(active));
     }
+    this._syncPresoVariantUI();
   }
 
   setHairThumbnail(hairId, dataUrl) {
     this.hairThumbUrls.set(hairId, dataUrl);
+    if (this._isPresoId(hairId)) {
+      if (hairId === this.lastPresoVariant || !this.hairCardEls.get('preso')?.querySelector('img')) {
+        this._syncPresoVariantUI();
+      }
+      return;
+    }
     const card = this.hairCardEls.get(hairId);
     if (!card) return;
     const wrap = card.querySelector('.card-thumb-wrap');
@@ -672,6 +789,37 @@ export class UIController {
       wrap.insertBefore(img, wrap.firstChild);
     }
     img.src = dataUrl;
+  }
+
+  syncBodySliders(values = {}) {
+    for (const [k, v] of Object.entries(values || {})) {
+      const entry = this.sliderInputs.get(k);
+      if (!entry) continue;
+      entry.input.value = String(v);
+      if (entry.isBipolar) {
+        this._updateBipolarTrack(entry.input, Number(v) || 0);
+        entry.valEl.textContent = this._formatBipolarLabel(Number(v) || 0, entry.midLabel);
+      } else {
+        entry.valEl.textContent = `${Math.round((Number(v) || 0) * 100)}%`;
+      }
+    }
+  }
+
+  setNpcAutonomyState(enabled) {
+    if (!this.npcAutonomyToggleEl) return;
+    const on = Boolean(enabled);
+    this.npcAutonomyToggleEl.classList.toggle('is-on', on);
+    this.npcAutonomyToggleEl.setAttribute('aria-pressed', String(on));
+    const txt = this.npcAutonomyToggleEl.querySelector('.switch-text');
+    if (txt) txt.textContent = on ? 'Ativa' : 'Inativa';
+  }
+
+  setGfxQualityState(mode) {
+    if (!this.gfxQualityRowEl) return;
+    const m = mode === 'high' || mode === 'balanced' ? mode : 'auto';
+    this.gfxQualityRowEl.querySelectorAll('[data-gfx]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.gfx === m);
+    });
   }
 
   _updateBipolarTrack(input, value) {

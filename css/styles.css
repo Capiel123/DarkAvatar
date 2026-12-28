@@ -788,9 +788,9 @@ html, body {
 
 .walk-hint {
   position: fixed;
-  left: 50%;
+  left: 18px;
   bottom: 22px;
-  transform: translateX(-50%);
+  transform: none;
   z-index: 12;
   padding: 6px 13px;
   border-radius: 999px;
@@ -807,7 +807,7 @@ html, body {
 
 .walk-hint.is-faded {
   opacity: 0;
-  transform: translateX(-50%) translateY(6px);
+  transform: translateY(6px);
 }
 
 .foot-meta {
@@ -1944,4 +1944,70 @@ body.is-sidebar-hidden .acervo-nav { max-width: calc(100vw - 28px); }
   .life-actions { gap: 4px; }
   .life-actions .life-btn { flex: 1 1 0; min-width: 0; padding: 4px 2px; font-size: 9.5px; }
   .life-food-opt.is-drink { flex: 1 1 30%; font-size: 10px; padding: 4px 2px; }
+}
+
+/* === DarkAvatar V4.0: Cabelo Preso, Salvar Visual, Qualidade Gráfica & Pós-processamento === */
+body.has-webgl-post .vignette { opacity: 0.14; }
+.apply-outfit-pill {
+  margin-left: auto;
+  border-color: rgba(188, 214, 245, 0.34);
+  color: #eaf2ff;
+  background: rgba(120, 156, 204, 0.14);
+  white-space: nowrap;
+}
+.apply-outfit-pill:hover { background: rgba(120, 156, 204, 0.24); }
+.apply-outfit-pill.is-saved {
+  border-color: rgba(114, 224, 174, 0.55);
+  background: rgba(54, 168, 120, 0.24);
+  color: #d9ffec;
+}
+.hair-variant-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.hair-variant-pill {
+  flex: 1 1 0;
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(226, 232, 244, 0.80);
+  font: inherit;
+  font-size: 11px;
+  padding: 6px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.hair-variant-pill.is-active {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.36);
+  color: #fff;
+}
+.gfx-quality-row {
+  display: flex;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.gfx-pill {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: rgba(214, 222, 238, 0.72);
+  font: inherit;
+  font-size: 10px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.gfx-pill.is-active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+@media (max-width: 768px) {
+  .apply-outfit-pill { font-size: 10px; padding: 4px 8px; }
+  .hair-variant-pill { font-size: 10.5px; padding: 5px 6px; }
 }

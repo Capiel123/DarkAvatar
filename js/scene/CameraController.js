@@ -27,8 +27,8 @@ export class CameraController {
     this.controls.zoomSpeed = 0.85;
     this.controls.minDistance = 0.65;
     this.controls.maxDistance = 4.4;
-    this.controls.minPolarAngle = 0.24;
-    this.controls.maxPolarAngle = Math.PI * 0.515;
+    this.controls.minPolarAngle = 0.16;
+    this.controls.maxPolarAngle = Math.PI * 0.62;
     this.controls.update();
 
     this._goalPos = null;
@@ -36,6 +36,7 @@ export class CameraController {
     this._lastAnchor = null;
     this._mobileDrawerExpanded = false;
     this._mobileEnv = 'closet';
+    this._roomClamp = null;
     this.activePreset = 'full';
 
     // Stop eased preset transition immediately when the user grabs the camera
@@ -43,6 +44,10 @@ export class CameraController {
       this._goalPos = null;
       this._goalTarget = null;
     });
+  }
+
+  setRoomClamp(bounds = null) {
+    this._roomClamp = bounds ? { ...bounds } : null;
   }
 
   followDelta(dx, dz) {
@@ -128,17 +133,23 @@ export class CameraController {
   setEnvironmentBounds(env) {
     this._mobileEnv = env === 'bedroom' || env === 'acervo' ? env : 'closet';
     if (env === 'acervo') {
-      this.controls.minDistance = 0.7;
-      this.controls.maxDistance = 6.2;
-      this.controls.maxPolarAngle = Math.PI * 0.49;
+      this.controls.minDistance = 0.75;
+      this.controls.maxDistance = 4.8;
+      this.controls.minPolarAngle = 0.18;
+      this.controls.maxPolarAngle = Math.PI * 0.56;
+      this._roomClamp = { minX: -4.25, maxX: 4.25, minZ: -4.15, maxZ: 4.75, minY: 0.35, maxY: 4.65 };
     } else if (env === 'bedroom') {
       this.controls.minDistance = 0.72;
       this.controls.maxDistance = 6.4;
-      this.controls.maxPolarAngle = Math.PI * 0.49;
+      this.controls.minPolarAngle = 0.18;
+      this.controls.maxPolarAngle = Math.PI * 0.56;
+      this._roomClamp = null;
     } else {
       this.controls.minDistance = 0.65;
       this.controls.maxDistance = window.innerWidth <= 768 ? 5.4 : 4.4;
-      this.controls.maxPolarAngle = Math.PI * 0.515;
+      this.controls.minPolarAngle = 0.16;
+      this.controls.maxPolarAngle = Math.PI * 0.62;
+      this._roomClamp = null;
     }
     this.controls.update();
   }
@@ -165,5 +176,13 @@ export class CameraController {
       }
     }
     this.controls.update();
+    if (this._roomClamp) {
+      const b = this._roomClamp;
+      this.camera.position.x = THREE.MathUtils.clamp(this.camera.position.x, b.minX, b.maxX);
+      this.camera.position.z = THREE.MathUtils.clamp(this.camera.position.z, b.minZ, b.maxZ);
+      this.camera.position.y = THREE.MathUtils.clamp(this.camera.position.y, b.minY, b.maxY);
+    } else if (this.camera.position.y < 0.24) {
+      this.camera.position.y = 0.24;
+    }
   }
 }

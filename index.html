@@ -106,6 +106,7 @@
           <button type="button" class="filter-pill is-active" data-filter="all">Todos</button>
           <button type="button" class="filter-pill" data-filter="owned">Meus</button>
           <button type="button" class="filter-pill" data-filter="favorites">★ Favs</button>
+          <button type="button" id="apply-outfit-btn" class="filter-pill apply-outfit-pill" title="Aplicar e salvar este visual como padrão do avatar">Salvar visual</button>
         </div>
       </div>
 
@@ -127,6 +128,10 @@
           <section class="body-section">
             <h2 class="section-title">Cabelo</h2>
             <div id="hair-grid" class="closet-grid hair-grid" role="radiogroup" aria-label="Cortes de cabelo"></div>
+            <div id="hair-preso-variants" class="hair-variant-row" hidden role="group" aria-label="Versão do cabelo preso">
+              <button type="button" class="hair-variant-pill is-active" data-hair-variant="preso_coque">Coque Baixo</button>
+              <button type="button" class="hair-variant-pill" data-hair-variant="preso_rabo">Rabo de Cavalo</button>
+            </div>
           </section>
 
           <section class="body-section">
@@ -164,6 +169,21 @@
                 <span class="switch-text">Ativas</span>
               </button>
             </div>
+            <div class="toggle-group" style="margin-top:8px;">
+              <span class="toggle-label">Autonomia no Quarto (Clima)</span>
+              <button type="button" id="npc-autonomy-toggle" class="switch-btn is-on" aria-pressed="true">
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span class="switch-text">Ativa</span>
+              </button>
+            </div>
+            <div class="toggle-group" style="margin-top:8px;">
+              <span class="toggle-label">Qualidade Gráfica</span>
+              <div id="gfx-quality-row" class="gfx-quality-row" role="group" aria-label="Qualidade gráfica">
+                <button type="button" class="gfx-pill is-active" data-gfx="auto">Auto</button>
+                <button type="button" class="gfx-pill" data-gfx="high">Alta</button>
+                <button type="button" class="gfx-pill" data-gfx="balanced">Leve</button>
+              </div>
+            </div>
             <div style="margin-top:8px;display:flex;gap:6px;">
               <button type="button" id="bm-test-btn" class="foot-chip" style="flex:1;">Bater na Tela</button>
               <button type="button" id="life-night-btn" class="foot-chip" style="flex:1;" title="Simular passagem de 8 horas (noite)">Simular +8h</button>
@@ -195,6 +215,7 @@
     <nav id="acervo-nav" class="acervo-nav" aria-label="Atalhos do Acervo" hidden>
       <button type="button" class="acervo-arrow" id="rack-prev" aria-label="Arara anterior" hidden>‹</button>
       <div class="acervo-chips">
+        <button type="button" data-acervo="acervo">Livre</button>
         <button type="button" data-acervo="espelho">Espelho</button>
         <button type="button" data-acervo="arara">Arara</button>
         <button type="button" data-acervo="totem">Totem</button>
