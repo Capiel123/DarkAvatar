@@ -376,7 +376,7 @@ vec3 v5ApplyDetailNormal(vec3 n, vec3 pos, vec2 uv) {
       mat.userData.__v5Skin = true;
       this.optimizeTextureCaps(mat);
       mat.envMapIntensity = 0.44;
-      if (mat.normalScale) mat.normalScale.set(0.28, 0.28);
+      if (mat.normalScale) mat.normalScale.set(0.62, 0.62);
       mat.customProgramCacheKey = () => 'skin_arcane_sss_v5';
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uThicknessMap = { value: thicknessTex };

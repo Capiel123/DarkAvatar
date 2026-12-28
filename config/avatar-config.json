@@ -1,6 +1,6 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V6.1",
+  "version": "V6.2",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
@@ -626,8 +626,7 @@
       "metal": "Prata",
       "owned": true,
       "cullBodyParts": [
-        "Avatar_Corpo_Pernas",
-        "Avatar_Corpo_Tornozelo"
+        "Avatar_Corpo_Pernas"
       ],
       "cullGarmentParts": [
         "Cueca_CH_Verde",
@@ -655,8 +654,7 @@
       "metal": "Bronze",
       "owned": true,
       "cullBodyParts": [
-        "Avatar_Corpo_Pernas",
-        "Avatar_Corpo_Tornozelo"
+        "Avatar_Corpo_Pernas"
       ],
       "cullGarmentParts": [
         "Cueca_CH_Verde",
