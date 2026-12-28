@@ -85,6 +85,19 @@ export class AvatarManager {
     this._lookAxisY = new THREE.Vector3(0, 1, 0);
     this._lookAxisX = new THREE.Vector3(1, 0, 0);
 
+    // V5.0 Facial Rig bones (Eye_L, Eye_R, Brow_L, Brow_R, Jaw)
+    this.eyeLBone = null;
+    this.eyeRBone = null;
+    this.browLBone = null;
+    this.browRBone = null;
+    this.jawBone = null;
+    this.facialRest = new Map();
+    this._eyeYaw = 0.0;
+    this._eyePitch = 0.0;
+    this._browLift = 0.0;
+    this._jawOpen = 0.0;
+    this._eyeClock = 0.0;
+
     // Sleep pose state (smoothly transitions standing <-> supine on bedroom mattress)
     this.isSleeping = false;
     this.sleepBlend = 0.0;
@@ -170,19 +183,30 @@ export class AvatarManager {
         }
         const skipShadow = noShadow.has(obj.name) || noShadow.has(obj.parent?.name);
         obj.castShadow = !skipShadow;
-        obj.receiveShadow = true;
+        obj.receiveShadow = !obj.name.toLowerCase().includes('cornea');
         obj.frustumCulled = false;
         this._tuneMaterialEnv(obj);
 
-        if (obj.name === this.config.base.bodyMeshName || obj.name.startsWith(this.config.base.bodyMeshName)) {
+        const nm = obj.name || '';
+        const pnm = obj.parent?.name || '';
+        if (nm === this.config.base.bodyMeshName || nm.startsWith(this.config.base.bodyMeshName)) {
           this.bodyMesh = obj;
         }
-        if (obj.name === 'Cabelo_Longo_2B' || obj.parent?.name === 'Cabelo_Longo_2B') {
-          this.longHairMesh = obj;
-          this.longHairMaterial = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+        if (nm.startsWith('Avatar_Corpo_')) {
+          this.pbrLib?.enhanceSkinMaterial(obj);
+        }
+        if (nm === 'Cabelo_Longo_2B' || pnm === 'Cabelo_Longo_2B' || nm === 'Cabelo_Longo_Base_Raiz' || pnm === 'Cabelo_Longo_Base_Raiz') {
+          this.pbrLib?.enhanceHairMaterial(obj);
+          if (nm === 'Cabelo_Longo_2B' || pnm === 'Cabelo_Longo_2B') {
+            this.longHairMesh = obj;
+            this.longHairMaterial = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+          }
         }
       }
     });
+
+    // Living eyes: cornea glossy wet shell + dark iris tuning
+    this.pbrLib?.enhanceEyeMaterials(this.baseGroup);
 
     if (!this.masterSkeleton) {
       throw new Error('Esqueleto master não encontrado em corpo.glb');
@@ -197,10 +221,11 @@ export class AvatarManager {
     // Discover body Shape Keys / bipolar sliders automatically from corpo.glb
     this._discoverBodyMorphs();
 
-    // Locate dynamic Hair_* bones for real-time secondary inertia
+    // Locate dynamic Hair_* bones (15-bone 3-segment chains) + V5 facial rig bones
     this._initHairBones();
+    this._initFacialRig();
 
-    // Feather Cabelo_Longo_2B skin weights across y=1.32..1.54 so front strands bend continuously over shirts
+    // Feather Cabelo_Longo_2B skin weights only on legacy 2-bone meshes lacking _02/_03 weights
     this._smoothLongHairSkinWeights(this.longHairMesh);
 
     // Initialize procedural drink bottles/can on RightHand
@@ -220,6 +245,33 @@ export class AvatarManager {
     };
   }
 
+  _initFacialRig() {
+    this.eyeLBone = this._findMasterBone('Eye_L');
+    this.eyeRBone = this._findMasterBone('Eye_R');
+    this.browLBone = this._findMasterBone('Brow_L');
+    this.browRBone = this._findMasterBone('Brow_R');
+    this.jawBone = this._findMasterBone('Jaw');
+    this.facialRest.clear();
+    for (const [k, b] of [
+      ['Eye_L', this.eyeLBone],
+      ['Eye_R', this.eyeRBone],
+      ['Brow_L', this.browLBone],
+      ['Brow_R', this.browRBone],
+      ['Jaw', this.jawBone],
+    ]) {
+      if (b) {
+        this.facialRest.set(k, {
+          pos: b.position.clone(),
+          quat: b.quaternion.clone(),
+        });
+      }
+    }
+  }
+
+  setJawOpen(amount = 0.0) {
+    this._jawOpen = THREE.MathUtils.clamp(Number(amount) || 0, 0, 1);
+  }
+
   _smoothLongHairSkinWeights(mesh) {
     if (!mesh?.geometry || !mesh.skeleton?.bones) return;
     const pos = mesh.geometry.attributes.position;
@@ -229,6 +281,25 @@ export class AvatarManager {
 
     const bones = mesh.skeleton.bones;
     const findIdx = (n) => bones.findIndex((b) => canonBoneName(b.name) === canonBoneName(n));
+    // Skip legacy feather hack when V5 Blender _02/_03 weights are already authored!
+    const seg2Indices = new Set(
+      bones.map((b, i) => (b.name.startsWith('Hair_') && (b.name.endsWith('_02') || b.name.endsWith('_03')) ? i : -1)).filter((i) => i >= 0),
+    );
+    if (seg2Indices.size > 0) {
+      let hasDynamic = 0;
+      for (let i = 0; i < Math.min(pos.count, 4000); i++) {
+        if (
+          (seg2Indices.has(si.getX(i)) && sw.getX(i) > 0.05) ||
+          (seg2Indices.has(si.getY(i)) && sw.getY(i) > 0.05) ||
+          (seg2Indices.has(si.getZ(i)) && sw.getZ(i) > 0.05) ||
+          (seg2Indices.has(si.getW(i)) && sw.getW(i) > 0.05)
+        ) {
+          hasDynamic++;
+          if (hasDynamic > 20) return;
+        }
+      }
+    }
+
     const headIdx = findIdx('mixamorig:Head');
     const sideLIdx = findIdx('Hair_Side_L_01');
     const sideRIdx = findIdx('Hair_Side_R_01');
@@ -237,7 +308,6 @@ export class AvatarManager {
     const v = new THREE.Vector3();
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
-      // Only blend front/side strands spanning the rigid-to-dynamic shelf (y=1.32..1.54)
       if (v.y <= 1.32 || v.y >= 1.54 || v.z < -0.045 || Math.abs(v.x) < 0.055) continue;
 
       const t = this._smoothstep(1.54, 1.35, v.y);
@@ -245,7 +315,6 @@ export class AvatarManager {
       const ids = [si.getX(i), si.getY(i), si.getZ(i), si.getW(i)];
       const ws = [sw.getX(i), sw.getY(i), sw.getZ(i), sw.getW(i)];
 
-      // Only redirect Head weight into Hair_Side_L/R_01
       const headSlot = ids.indexOf(headIdx);
       if (headSlot < 0 || ws[headSlot] <= 0.05) continue;
 
@@ -256,7 +325,6 @@ export class AvatarManager {
       if (tgtSlot >= 0) {
         ws[tgtSlot] += moveW;
       } else {
-        // Put into lowest-weight slot
         let minSlot = 0;
         for (let j = 1; j < 4; j++) if (ws[j] < ws[minSlot]) minSlot = j;
         ids[minSlot] = targetBone;
@@ -291,24 +359,23 @@ export class AvatarManager {
         const isBack = bone.name.includes('Back');
         const isBackCenter = bone.name.includes('Back_C');
         const isSideL = bone.name.includes('Side_L');
-        const isTip = bone.name.endsWith('_02');
+        const seg = bone.name.endsWith('_03') ? 3 : bone.name.endsWith('_02') ? 2 : 1;
+        const isTip = seg >= 2;
         bone.getWorldQuaternion(qW);
         dirY.set(0, 1, 0).applyQuaternion(qW).normalize();
         axX.set(1, 0, 0).applyQuaternion(qW).normalize();
         axZ.set(0, 0, 1).applyQuaternion(qW).normalize();
         dx.crossVectors(axX, dirY);
         dz.crossVectors(axZ, dirY);
-        // Back_* outward = toward -Z (back); Side_* outward = toward +Z (front)
         const pitchSign = isBack ? (dx.z <= 0 ? 1 : -1) : (dx.z >= 0 ? 1 : -1);
-        // Positive roll = toward +X (avatar left); negative roll = toward -X (avatar right)
         const rollSign = dz.x >= 0 ? 1 : -1;
-        this.hairBones.push({ bone, name: bone.name, isBack, isBackCenter, isSideL, isTip, pitchSign, rollSign });
+        this.hairBones.push({ bone, name: bone.name, isBack, isBackCenter, isSideL, seg, isTip, pitchSign, rollSign });
         this.hairSprings.set(bone.name, { pitch: 0, roll: 0, vp: 0, vr: 0 });
         this.hairCollQuats.set(bone.name, new THREE.Quaternion());
       }
     }
-    // Sort parents (_01) before tips (_02) so iterative collision resolves root-to-tip cleanly
-    this.hairBones.sort((a, b) => Number(a.isTip) - Number(b.isTip));
+    // Sort parents (_01 -> _02 -> _03) so iterative collision propagates root-to-tip cleanly
+    this.hairBones.sort((a, b) => a.seg - b.seg);
   }
 
   _discoverBodyMorphs() {
@@ -842,13 +909,13 @@ export class AvatarManager {
     const lookPitchUp = Math.max(0.0, this._lookPitch);
     const lookYaw = this._lookYaw;
 
-    // Pass 1: damped spring inertia + head-tilt gravity compensation
-    for (const { bone, name, isBack, isBackCenter, isSideL, isTip, pitchSign, rollSign } of this.hairBones) {
+    // Pass 1: damped spring inertia + head-tilt gravity compensation (sleek 15-bone 3-segment chains)
+    for (const { bone, name, isBack, isBackCenter, isSideL, seg, pitchSign, rollSign } of this.hairBones) {
       if (isPony && !isBackCenter) continue;
       const st = this.hairSprings.get(name);
       if (!st) continue;
-      const mult = isTip ? 1.32 : 1.0;
-      const rawRoll = (yawVel * 0.030 + accelLocalX * 0.015) * mult;
+      const segScale = seg === 1 ? 0.45 : seg === 2 ? 0.30 : 0.18;
+      const rawRoll = (yawVel * 0.022 + accelLocalX * 0.010) * segScale;
 
       let targetPitch;
       let targetRoll;
@@ -856,46 +923,45 @@ export class AvatarManager {
 
       if (isBack) {
         const backScale = isPony ? 0.65 : 1.0;
-        const backClear = (0.030 + 0.048 * hBias + lookPitchUp * 0.22) * (isTip ? 0.40 : 1.0) * backScale;
-        const walkBackBias = isWalking ? 0.040 * mult * backScale : 0.0;
+        const backClear = (0.020 + 0.028 * hBias + lookPitchUp * 0.18) * segScale * backScale;
+        const walkBackBias = isWalking ? 0.028 * segScale * backScale : 0.0;
         targetPitch = Math.max(
           0.0,
-          Math.min(0.32 * mult, backClear + walkBackBias + Math.max(0, accelLocalZ) * 0.018 * mult * backScale),
+          Math.min(0.08, backClear + walkBackBias + Math.max(0, accelLocalZ) * 0.012 * segScale * backScale),
         );
-        targetRoll = Math.max(-0.16, Math.min(0.16, rawRoll * backScale));
+        targetRoll = Math.max(-0.08, Math.min(0.08, rawRoll * backScale));
       } else {
-        // Front/side strands: sleek gravity drape — nudge forward subtly when looking down/turning, avoid flaring outward!
         const sideTurnBias = isSideL ? Math.max(0, -lookYaw) : Math.max(0, lookYaw);
         const sideIntoChin = isSideL ? Math.max(0, lookYaw) : Math.max(0, -lookYaw);
-        const sidePitchBase = (0.030 + 0.068 * hBias + lookPitchDown * 0.26 - lookPitchUp * 0.08 + sideIntoChin * 0.14) * (isTip ? 0.45 : 1.0);
-        const walkSideTrail = isWalking ? -0.010 * (isTip ? 0.40 : 1.0) : 0.0;
-        const accelTrail = -Math.max(0, accelLocalZ) * 0.005 * (isTip ? 0.50 : 1.0);
-        targetPitch = Math.max(-0.08, Math.min(0.28, sidePitchBase + walkSideTrail + accelTrail));
+        const sidePitchBase = (0.016 + 0.040 * hBias + lookPitchDown * 0.18 - lookPitchUp * 0.06 + sideIntoChin * 0.10) * segScale;
+        const walkSideTrail = isWalking ? -0.006 * segScale : 0.0;
+        const accelTrail = -Math.max(0, accelLocalZ) * 0.003 * segScale;
+        targetPitch = Math.max(-0.03, Math.min(0.08, sidePitchBase + walkSideTrail + accelTrail));
 
-        const sideRollBase = (0.014 + 0.034 * hBias + sideTurnBias * 0.06 + lookPitchDown * 0.04) * (isTip ? 0.35 : 1.0);
-        const walkSideRoll = (isWalking && hBias > 0.3) ? 0.006 * (isTip ? 0.30 : 1.0) : 0.0;
-        minSideRoll = sideRollBase * 0.70;
+        const sideRollBase = (0.010 + 0.022 * hBias + sideTurnBias * 0.045 + lookPitchDown * 0.025) * segScale;
+        const walkSideRoll = (isWalking && hBias > 0.3) ? 0.004 * segScale : 0.0;
+        minSideRoll = sideRollBase * 0.65;
         targetRoll = isSideL
-          ? Math.max(minSideRoll, Math.min(0.16, rawRoll + sideRollBase + walkSideRoll))
-          : Math.max(-0.16, Math.min(-minSideRoll, rawRoll - sideRollBase - walkSideRoll));
+          ? Math.max(minSideRoll, Math.min(0.09, rawRoll + sideRollBase + walkSideRoll))
+          : Math.max(-0.09, Math.min(-minSideRoll, rawRoll - sideRollBase - walkSideRoll));
       }
 
-      // Heavy, non-oscillating 2A/2B hair weight damping
-      const stiff = isTip ? 46 : 68;
-      const damp = isTip ? 12.5 : 15.5;
+      // Progressive heavy root -> mid -> tip damping
+      const stiff = seg === 3 ? 42 : seg === 2 ? 56 : 72;
+      const damp = seg === 3 ? 13.0 : seg === 2 ? 15.0 : 17.5;
       st.vp += ((targetPitch - st.pitch) * stiff - st.vp * damp) * safeDt;
       st.vr += ((targetRoll - st.roll) * stiff - st.vr * damp) * safeDt;
       st.pitch += st.vp * safeDt;
       st.roll += st.vr * safeDt;
 
       if (isBack) {
-        st.pitch = Math.max(0.0, Math.min(0.32, st.pitch));
-        st.roll = Math.max(-0.18, Math.min(0.18, st.roll));
+        st.pitch = Math.max(0.0, Math.min(0.08, st.pitch));
+        st.roll = Math.max(-0.09, Math.min(0.09, st.roll));
       } else {
-        st.pitch = Math.max(-0.10, Math.min(0.30, st.pitch));
+        st.pitch = Math.max(-0.03, Math.min(0.08, st.pitch));
         st.roll = isSideL
-          ? Math.max(minSideRoll * 0.8, Math.min(0.30, st.roll))
-          : Math.max(-0.30, Math.min(-minSideRoll * 0.8, st.roll));
+          ? Math.max(minSideRoll * 0.75, Math.min(0.09, st.roll))
+          : Math.max(-0.09, Math.min(-minSideRoll * 0.75, st.roll));
       }
 
       if (Math.abs(st.pitch) > 1e-4 || Math.abs(st.roll) > 1e-4) {
@@ -921,14 +987,12 @@ export class AvatarManager {
     armL.getWorldPosition(this._hcArmLPos);
     armR.getWorldPosition(this._hcArmRPos);
 
-    // Orthonormal torso basis directly from bone world positions (immune to local axis flip!)
     this._hcLeft.subVectors(this._hcShLPos, this._hcShRPos);
     if (this._hcLeft.lengthSq() < 1e-6) return;
     this._hcLeft.normalize();
     spine2.getWorldQuaternion(this._hcQParent);
     this._hcUp.set(0, 1, 0).applyQuaternion(this._hcQParent).normalize();
     this._hcFwd.crossVectors(this._hcUp, this._hcLeft).normalize();
-    // Ensure _hcFwd points out of the avatar's chest (+Z in root space)
     this._hcDelta.set(0, 0, 1).applyQuaternion(this.root.quaternion);
     if (this._hcFwd.dot(this._hcDelta) < 0) this._hcFwd.negate();
 
@@ -937,28 +1001,23 @@ export class AvatarManager {
     const ombros = Number(this.bodyMorphValues?.Largura_Ombros_Mais || 0);
     const c = this._hcColliders;
 
-    // 0: Left pectoral
-    c[0].c.copy(this._hcSpinePos).addScaledVector(this._hcLeft, 0.072).addScaledVector(this._hcUp, 0.072).addScaledVector(this._hcFwd, 0.056);
-    c[0].r = 0.095 + 0.016 * peitoral + 0.012 * massa + 0.014 * hBias;
-    // 1: Right pectoral
-    c[1].c.copy(this._hcSpinePos).addScaledVector(this._hcLeft, -0.072).addScaledVector(this._hcUp, 0.072).addScaledVector(this._hcFwd, 0.056);
+    // Tightened V5.1 colliders (~10% smaller so strands drape naturally close to body)
+    c[0].c.copy(this._hcSpinePos).addScaledVector(this._hcLeft, 0.072).addScaledVector(this._hcUp, 0.072).addScaledVector(this._hcFwd, 0.052);
+    c[0].r = 0.086 + 0.014 * peitoral + 0.010 * massa + 0.010 * hBias;
+    c[1].c.copy(this._hcSpinePos).addScaledVector(this._hcLeft, -0.072).addScaledVector(this._hcUp, 0.072).addScaledVector(this._hcFwd, 0.052);
     c[1].r = c[0].r;
-    // 2: Sternum / collarbone
-    c[2].c.copy(this._hcSpinePos).addScaledVector(this._hcUp, 0.136).addScaledVector(this._hcFwd, 0.032);
-    c[2].r = 0.078 + 0.010 * massa + 0.012 * hBias;
-    // 3: Left shoulder
+    c[2].c.copy(this._hcSpinePos).addScaledVector(this._hcUp, 0.136).addScaledVector(this._hcFwd, 0.028);
+    c[2].r = 0.070 + 0.008 * massa + 0.010 * hBias;
     c[3].c.lerpVectors(this._hcShLPos, this._hcArmLPos, 0.44).addScaledVector(this._hcUp, 0.014);
-    c[3].r = 0.076 + 0.014 * ombros + 0.014 * hBias;
-    // 4: Right shoulder
+    c[3].r = 0.068 + 0.012 * ombros + 0.010 * hBias;
     c[4].c.lerpVectors(this._hcShRPos, this._hcArmRPos, 0.44).addScaledVector(this._hcUp, 0.014);
     c[4].r = c[3].r;
-    // 5: Upper back (guards Hair_Back_* and ponytail when looking up)
-    c[5].c.copy(this._hcSpinePos).addScaledVector(this._hcUp, 0.105).addScaledVector(this._hcFwd, -0.015);
-    c[5].r = 0.094 + 0.014 * massa + 0.012 * hBias;
+    c[5].c.copy(this._hcSpinePos).addScaledVector(this._hcUp, 0.105).addScaledVector(this._hcFwd, -0.020);
+    c[5].r = 0.082 + 0.010 * massa + 0.008 * hBias;
 
     const collAlpha = 1 - Math.exp(-16.0 * safeDt);
 
-    for (const { bone, name, isBack, isBackCenter, isSideL, isTip } of this.hairBones) {
+    for (const { bone, name, isBack, isBackCenter, isSideL, seg, isTip } of this.hairBones) {
       if (isPony && !isBackCenter) continue;
       const prevColl = this.hairCollQuats.get(name);
       if (!prevColl) continue;
@@ -968,19 +1027,18 @@ export class AvatarManager {
       bone.getWorldQuaternion(this._hcQBone);
       this._hcBoneDir.set(0, 1, 0).applyQuaternion(this._hcQBone).normalize();
 
-      // Test 2 sample points along the strand (+ slight forward bias for front hair mass)
       let bestAngle = 0;
       this._hcQPush.copy(this._hcQId);
       const colStart = isBack ? 5 : 0;
       const colEnd = isBack ? 6 : 5;
-      const sLen1 = isTip ? 0.075 : 0.095;
-      const sLen2 = isTip ? 0.145 : 0.165;
+      const sLen1 = isTip ? 0.060 : 0.080;
+      const sLen2 = isTip ? 0.115 : 0.135;
 
       for (let iter = 0; iter < 2; iter++) {
         const sLen = iter === 0 ? sLen1 : sLen2;
         this._hcSample.copy(this._hcBonePos).addScaledVector(this._hcBoneDir, sLen);
         if (!isBack) {
-          this._hcSample.addScaledVector(this._hcFwd, isTip ? 0.012 : 0.020);
+          this._hcSample.addScaledVector(this._hcFwd, isTip ? 0.008 : 0.014);
         }
 
         this._hcPushed.copy(this._hcSample);
@@ -996,10 +1054,9 @@ export class AvatarManager {
             } else {
               this._hcDelta.multiplyScalar(1 / dist);
             }
-            // Gently bias front strands outward & forward so hair drapes attractively over chest/shoulder
             if (!isBack) {
               this._hcDelta.addScaledVector(this._hcFwd, 0.56);
-              this._hcDelta.addScaledVector(this._hcLeft, isSideL ? 0.14 : -0.14);
+              this._hcDelta.addScaledVector(this._hcLeft, isSideL ? 0.10 : -0.10);
               this._hcDelta.normalize();
             } else {
               this._hcDelta.addScaledVector(this._hcFwd, -0.55).normalize();
@@ -1021,20 +1078,18 @@ export class AvatarManager {
         }
       }
 
-      // Clamp maximum deflection angle so silhouette always stays natural
-      const maxAng = THREE.MathUtils.degToRad(isTip ? 18 : 26);
+      // Per-segment tight clamp so cumulative chain hangs sleek & natural (zero spear flare!)
+      const maxAng = THREE.MathUtils.degToRad(seg === 1 ? 8 : seg === 2 ? 5 : 3);
       if (bestAngle > maxAng) {
         const s = maxAng / bestAngle;
         this._hcQTmp.copy(this._hcQId).slerp(this._hcQPush, s);
         this._hcQPush.copy(this._hcQTmp);
       }
 
-      // Compute local corrective delta quaternion and smooth over time to eliminate jitter
       if (bestAngle > 0.002) {
         bone.parent.getWorldQuaternion(this._hcQParent);
         this._hcQNew.copy(this._hcQPush).multiply(this._hcQBone);
         this._hcQTarget.copy(this._hcQParent).invert().multiply(this._hcQNew);
-        // Extract relative correction from current bone.quaternion
         this._hcQTmp.copy(bone.quaternion).invert().multiply(this._hcQTarget);
         prevColl.slerp(this._hcQTmp, collAlpha);
       } else {
@@ -1047,9 +1102,8 @@ export class AvatarManager {
   }
 
   /**
-   * Full-range reactive Black Mirror Head + Neck + Spine2 Look-At toward the camera.
-   * Covers wide horizontal yaw (±34°) and full vertical pitch (-38° up .. +34° down)
-   * with smooth attenuation when camera orbits behind the avatar.
+   * Full-range reactive Black Mirror Head + Neck + Spine2 + V5 Facial Rig Look-At toward the camera.
+   * Eyes lead ahead with subtle micro-saccades, brows gently rise when looking up, Jaw ready for lip sync.
    */
   updateHeadLookAt(dt, cameraPos, active = true) {
     const spine2 = this._findMasterBone('mixamorig:Spine2');
@@ -1058,8 +1112,11 @@ export class AvatarManager {
     if (!head || !cameraPos) return;
 
     const safeDt = Math.min(dt, 0.05);
+    this._eyeClock += safeDt;
     let targetYaw = 0.0;
     let targetPitch = 0.0;
+    let targetEyeYaw = 0.0;
+    let targetEyePitch = 0.0;
 
     if (active && !this.isSleeping && this.sleepBlend <= 0.02) {
       head.getWorldPosition(this._lookHeadPos);
@@ -1072,7 +1129,6 @@ export class AvatarManager {
         while (relYaw > Math.PI) relYaw -= Math.PI * 2;
         while (relYaw < -Math.PI) relYaw += Math.PI * 2;
 
-        // Smooth fade between 100° and 145° when camera orbits behind the avatar
         const absYaw = Math.abs(relYaw);
         const frontWeight = 1.0 - this._smoothstep(1.74, 2.53, absYaw);
         if (frontWeight > 0.001) {
@@ -1081,34 +1137,75 @@ export class AvatarManager {
           const maxPitchDown = THREE.MathUtils.degToRad(34);
           const rawPitch = Math.atan2(this._lookToCam.y, Math.max(distXZ, 0.14));
           targetYaw = THREE.MathUtils.clamp(relYaw, -maxYaw, maxYaw) * frontWeight;
-          // mixamorig:Head local +X points right: positive X pitch tilts chin UP, negative tilts chin DOWN
           targetPitch = THREE.MathUtils.clamp(rawPitch, -maxPitchDown, maxPitchUp) * frontWeight;
+
+          // Eyes lead head slightly with tiny natural micro-saccades (clamped safely inside lid sockets)
+          const sacX = Math.sin(this._eyeClock * 1.9) * 0.005 + Math.sin(this._eyeClock * 5.3) * 0.003;
+          const sacY = Math.cos(this._eyeClock * 2.3) * 0.004;
+          targetEyeYaw = THREE.MathUtils.clamp((relYaw - this._lookYaw) * 0.62 + sacX, -0.26, 0.26) * frontWeight;
+          targetEyePitch = THREE.MathUtils.clamp((rawPitch - this._lookPitch) * 0.62 + sacY, -0.18, 0.18) * frontWeight;
         }
       }
     }
 
     const alpha = 1 - Math.exp(-5.0 * safeDt);
+    const alphaEye = 1 - Math.exp(-11.0 * safeDt);
     this._lookYaw += (targetYaw - this._lookYaw) * alpha;
     this._lookPitch += (targetPitch - this._lookPitch) * alpha;
+    this._eyeYaw += (targetEyeYaw - this._eyeYaw) * alphaEye;
+    this._eyePitch += (targetEyePitch - this._eyePitch) * alphaEye;
 
-    if (Math.abs(this._lookYaw) < 1e-4 && Math.abs(this._lookPitch) < 1e-4) return;
+    if (Math.abs(this._lookYaw) >= 1e-4 || Math.abs(this._lookPitch) >= 1e-4) {
+      if (spine2) {
+        this._lookQuat.setFromAxisAngle(this._lookAxisY, this._lookYaw * 0.10);
+        spine2.quaternion.multiply(this._lookQuat);
+        this._lookQuat.setFromAxisAngle(this._lookAxisX, this._lookPitch * 0.14);
+        spine2.quaternion.multiply(this._lookQuat);
+      }
+      if (neck) {
+        this._lookQuat.setFromAxisAngle(this._lookAxisY, this._lookYaw * 0.32);
+        neck.quaternion.multiply(this._lookQuat);
+        this._lookQuat.setFromAxisAngle(this._lookAxisX, this._lookPitch * 0.36);
+        neck.quaternion.multiply(this._lookQuat);
+      }
+      this._lookQuat.setFromAxisAngle(this._lookAxisY, this._lookYaw * 0.58);
+      head.quaternion.multiply(this._lookQuat);
+      this._lookQuat.setFromAxisAngle(this._lookAxisX, this._lookPitch * 0.50);
+      head.quaternion.multiply(this._lookQuat);
+    }
 
-    if (spine2) {
-      this._lookQuat.setFromAxisAngle(this._lookAxisY, this._lookYaw * 0.10);
-      spine2.quaternion.multiply(this._lookQuat);
-      this._lookQuat.setFromAxisAngle(this._lookAxisX, this._lookPitch * 0.14);
-      spine2.quaternion.multiply(this._lookQuat);
+    // Drive Eye_L & Eye_R (reset to rest before applying offset so zero drift accumulates!)
+    for (const [key, b] of [['Eye_L', this.eyeLBone], ['Eye_R', this.eyeRBone]]) {
+      const rest = this.facialRest.get(key);
+      if (!b || !rest) continue;
+      b.quaternion.copy(rest.quat);
+      this._lookQuat.setFromAxisAngle(this._lookAxisY, this._eyeYaw);
+      b.quaternion.multiply(this._lookQuat);
+      this._lookQuat.setFromAxisAngle(this._lookAxisX, this._eyePitch);
+      b.quaternion.multiply(this._lookQuat);
     }
-    if (neck) {
-      this._lookQuat.setFromAxisAngle(this._lookAxisY, this._lookYaw * 0.32);
-      neck.quaternion.multiply(this._lookQuat);
-      this._lookQuat.setFromAxisAngle(this._lookAxisX, this._lookPitch * 0.36);
-      neck.quaternion.multiply(this._lookQuat);
+
+    // Drive Brow_L & Brow_R: subtle reactive upward lift when looking UP, relaxed when looking down
+    const targetBrowLift = this.isSleeping ? -0.0008 : THREE.MathUtils.clamp(this._lookPitch * 0.0042, -0.001, 0.0028);
+    this._browLift += (targetBrowLift - this._browLift) * (1 - Math.exp(-6.0 * safeDt));
+    for (const [key, b] of [['Brow_L', this.browLBone], ['Brow_R', this.browRBone]]) {
+      const rest = this.facialRest.get(key);
+      if (!b || !rest) continue;
+      b.position.copy(rest.pos);
+      b.position.y += this._browLift;
     }
-    this._lookQuat.setFromAxisAngle(this._lookAxisY, this._lookYaw * 0.58);
-    head.quaternion.multiply(this._lookQuat);
-    this._lookQuat.setFromAxisAngle(this._lookAxisX, this._lookPitch * 0.50);
-    head.quaternion.multiply(this._lookQuat);
+
+    // Drive Jaw: relaxed closed neutral (0.0); ready for future lip-sync via setJawOpen(amount)
+    if (this.jawBone) {
+      const rest = this.facialRest.get('Jaw');
+      if (rest) {
+        this.jawBone.quaternion.copy(rest.quat);
+        if (this._jawOpen > 0.001) {
+          this._lookQuat.setFromAxisAngle(this._lookAxisX, -this._jawOpen * 0.34);
+          this.jawBone.quaternion.multiply(this._lookQuat);
+        }
+      }
+    }
   }
 
   setSleeping(sleeping, sleepPos = null, standPos = null) {
@@ -1573,6 +1670,7 @@ export class AvatarManager {
       bodyMorphs: morphs,
       bodySliders: { ...this.bodySliderValues },
       hairBoneCount: this.hairBones.length,
+      facialRigBones: Array.from(this.facialRest.keys()),
       hairSampleQuat: this.hairBones[0]
         ? this.hairBones[0].bone.quaternion.toArray().map((n) => Number(n.toFixed(5)))
         : [],

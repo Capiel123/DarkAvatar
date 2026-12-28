@@ -218,7 +218,9 @@ export class PostProcessPipeline {
   _loadQualityMode() {
     try {
       const m = localStorage.getItem(QUALITY_KEY);
-      if (m === 'high' || m === 'balanced' || m === 'off' || m === 'auto') return m;
+      if (m === 'max' || m === 'high' || m === 'low' || m === 'auto') return m;
+      if (m === 'balanced') return 'high';
+      if (m === 'off') return 'low';
     } catch {}
     return 'auto';
   }
@@ -343,36 +345,40 @@ export class PostProcessPipeline {
     this._bh = bh;
   }
 
-  _applyQualityProfile() {
-    const mode = this.qualityMode;
-    this.isMobile = window.innerWidth <= 768 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  getResolvedTier() {
+    if (!this.supported || this.qualityMode === 'low') return 'low';
+    if (this.qualityMode === 'max') return 'max';
+    if (this.qualityMode === 'high') return 'high';
+    // 'auto'
+    if (this.isMobile) return this._degradeLevel >= 1 ? 'low' : 'high';
+    if (this._degradeLevel >= 2) return 'low';
+    if (this._degradeLevel === 1) return 'high';
+    return 'max';
+  }
 
-    if (!this.supported || mode === 'off') {
+  _applyQualityProfile() {
+    this.isMobile = window.innerWidth <= 768 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const tier = this.getResolvedTier();
+
+    if (!this.supported || tier === 'low') {
       this.enabled = false;
       this.bloomEnabled = false;
       this.ssaoEnabled = false;
       this.dofEnabled = false;
-      this._dpr = Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 2.0);
-    } else if (mode === 'high') {
+      this._dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    } else if (tier === 'max') {
       this.enabled = true;
       this.bloomEnabled = true;
       this.ssaoEnabled = true;
       this.dofEnabled = true;
       this._dpr = Math.min(window.devicePixelRatio || 1, 2.0);
-    } else if (mode === 'balanced') {
+    } else {
+      // 'high' (mobile default in 'auto'): Bloom + FXAA + Face-only DoF, SSAO off for stable 60 FPS
       this.enabled = true;
       this.bloomEnabled = true;
       this.ssaoEnabled = false;
       this.dofEnabled = true;
       this._dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    } else {
-      // 'auto': High on desktop, Balanced on mobile; respects watchdog degradation
-      this.enabled = true;
-      this.ssaoEnabled = !this.isMobile && this._degradeLevel < 1;
-      this.bloomEnabled = this._degradeLevel < 2;
-      this.dofEnabled = this._degradeLevel < 2;
-      const cap = this.isMobile ? (this._degradeLevel >= 1 ? 1.25 : 1.5) : 2.0;
-      this._dpr = Math.min(window.devicePixelRatio || 1, cap);
     }
 
     this.renderer.setPixelRatio(this._dpr);
@@ -391,7 +397,8 @@ export class PostProcessPipeline {
   }
 
   setQuality(mode) {
-    const valid = mode === 'high' || mode === 'balanced' || mode === 'off' ? mode : 'auto';
+    const mapped = mode === 'balanced' ? 'high' : mode === 'off' ? 'low' : mode;
+    const valid = mapped === 'max' || mapped === 'high' || mapped === 'low' ? mapped : 'auto';
     this.qualityMode = valid;
     this._degradeLevel = 0;
     this._lowFpsTimer = 0;
@@ -505,6 +512,7 @@ export class PostProcessPipeline {
       supported: this.supported,
       enabled: this.enabled,
       qualityMode: this.qualityMode,
+      resolvedTier: this.getResolvedTier(),
       isMobile: this.isMobile,
       bloomEnabled: this.bloomEnabled,
       ssaoEnabled: this.ssaoEnabled,

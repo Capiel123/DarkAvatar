@@ -1,6 +1,6 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V4.0",
+  "version": "V5.0",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
@@ -14,19 +14,25 @@
     ],
     "shadowExcludedNodes": [
       "Avatar_Cilios",
+      "Avatar_Cornea",
       "Marca_Barba"
     ],
     "hairBones": [
       "Hair_Back_C_01",
       "Hair_Back_C_02",
+      "Hair_Back_C_03",
       "Hair_Back_L_01",
       "Hair_Back_L_02",
+      "Hair_Back_L_03",
       "Hair_Back_R_01",
       "Hair_Back_R_02",
+      "Hair_Back_R_03",
       "Hair_Side_L_01",
       "Hair_Side_L_02",
+      "Hair_Side_L_03",
       "Hair_Side_R_01",
-      "Hair_Side_R_02"
+      "Hair_Side_R_02",
+      "Hair_Side_R_03"
     ]
   },
   "slotLimits": {

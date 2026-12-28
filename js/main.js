@@ -724,6 +724,9 @@ async function boot() {
   } catch {}
   applyClimate(climate.getSnapshot());
   climate.start((snap, meta) => applyClimate(snap, meta || {}));
+  ui.setNpcAutonomyState(npcAutonomyEnabled);
+  ui.setGfxQualityState(stage.post?.qualityMode || 'auto');
+  stage.setGraphicsQuality(stage.post?.qualityMode || 'auto');
   logUpdate('App iniciado');
   ui.setUpdateLog(getUpdateLog(), appVersion);
 

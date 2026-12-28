@@ -816,7 +816,8 @@ export class UIController {
 
   setGfxQualityState(mode) {
     if (!this.gfxQualityRowEl) return;
-    const m = mode === 'high' || mode === 'balanced' ? mode : 'auto';
+    const mapped = mode === 'balanced' ? 'high' : mode === 'off' ? 'low' : mode;
+    const m = mapped === 'max' || mapped === 'high' || mapped === 'low' ? mapped : 'auto';
     this.gfxQualityRowEl.querySelectorAll('[data-gfx]').forEach((b) => {
       b.classList.toggle('is-active', b.dataset.gfx === m);
     });

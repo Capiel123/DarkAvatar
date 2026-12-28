@@ -123,6 +123,16 @@ export class StageManager {
     this.scene.add(key.target);
     key.target.updateMatrixWorld();
     this.keyLight = key;
+
+    // Discreet cool-neutral Rim Light (castShadow = false -> STILL EXACTLY 1 shadow-casting light!)
+    const rim = new THREE.DirectionalLight(0xcce0ff, 0.95);
+    rim.position.set(1.55, 2.35, -2.35);
+    rim.target.position.set(0, 1.15, 0);
+    rim.castShadow = false;
+    this.scene.add(rim);
+    this.scene.add(rim.target);
+    rim.target.updateMatrixWorld();
+    this.rimLight = rim;
   }
 
   _buildFloorTexture() {
@@ -444,10 +454,16 @@ export class StageManager {
     if (this.contactShadow) {
       this.contactShadow.position.set(pos.x, 0.0018, pos.z);
     }
-    if (!this.keyLight) return;
-    this.keyLight.target.position.set(pos.x, 0.85, pos.z);
-    this.keyLight.position.set(pos.x - 1.15, 3.85, pos.z + 1.55);
-    this.keyLight.target.updateMatrixWorld();
+    if (this.keyLight) {
+      this.keyLight.target.position.set(pos.x, 0.85, pos.z);
+      this.keyLight.position.set(pos.x - 1.15, 3.85, pos.z + 1.55);
+      this.keyLight.target.updateMatrixWorld();
+    }
+    if (this.rimLight) {
+      this.rimLight.target.position.set(pos.x, 1.15, pos.z);
+      this.rimLight.position.set(pos.x + 1.55, 2.35, pos.z - 2.35);
+      this.rimLight.target.updateMatrixWorld();
+    }
   }
 
   updateTreadmill(dt, speed, yaw) {
@@ -481,6 +497,10 @@ export class StageManager {
         this.keyLight.color.setHex(0xffffff);
         this.keyLight.intensity = 3.0;
       }
+      if (this.rimLight) {
+        this.rimLight.color.setHex(0xdbe8ff);
+        this.rimLight.intensity = 0.62;
+      }
       if (this.floorMat) this.floorMat.color.setHex(0x3a404b);
       this.renderer.toneMappingExposure = 1.14;
     } else {
@@ -496,6 +516,10 @@ export class StageManager {
       if (this.keyLight) {
         this.keyLight.color.setHex(0xfff0e4);
         this.keyLight.intensity = 2.75;
+      }
+      if (this.rimLight) {
+        this.rimLight.color.setHex(0xcce0ff);
+        this.rimLight.intensity = 0.95;
       }
       if (this.floorMat) this.floorMat.color.setHex(0x07080b);
       this.renderer.toneMappingExposure = 1.04;
@@ -556,6 +580,14 @@ export class StageManager {
       this.renderer.toneMappingExposure = sleep ? 0.90 : 1.12;
     }
 
+    if (this.rimLight) {
+      this.rimLight.color.setHex(isNight ? 0xaac8f4 : 0xdde8f8);
+      this.rimLight.intensity = sleep ? 0.18 : 0.42;
+      this.rimLight.position.set(-2.2, 2.5, -2.8);
+      this.rimLight.target.position.set(0, 1.0, -0.5);
+      this.rimLight.target.updateMatrixWorld();
+    }
+
     this.bedroom.setTimeOfDay(this.timeOfDay);
     this.bedroom.setCloudyFactor(Boolean(this.isCloudy));
     this.bedroom.setSleepDimming(sleep);
@@ -611,6 +643,13 @@ export class StageManager {
         this.keyLight.shadow.radius = 2.6;
         sc.updateProjectionMatrix();
         this.keyLight.target.updateMatrixWorld();
+      }
+      if (this.rimLight) {
+        this.rimLight.color.setHex(0xeef4ff);
+        this.rimLight.intensity = 0.55;
+        this.rimLight.position.set(-2.4, 3.2, -3.2);
+        this.rimLight.target.position.set(0, 1.1, 0);
+        this.rimLight.target.updateMatrixWorld();
       }
       this.renderer.toneMappingExposure = 1.05;
       return;
@@ -681,7 +720,18 @@ export class StageManager {
   }
 
   setGraphicsQuality(mode) {
-    return this.post ? this.post.setQuality(mode) : 'off';
+    const out = this.post ? this.post.setQuality(mode) : 'low';
+    const tier = this.post ? this.post.getResolvedTier() : 'low';
+    this.pbrLib?.setDetailTier(tier);
+    if (this.keyLight?.shadow) {
+      const targetSize = tier === 'low' ? 512 : 1024;
+      if (this.keyLight.shadow.mapSize.x !== targetSize) {
+        this.keyLight.shadow.mapSize.set(targetSize, targetSize);
+        this.keyLight.shadow.map?.dispose();
+        this.keyLight.shadow.map = null;
+      }
+    }
+    return out;
   }
 
   getGraphicsDebug() {

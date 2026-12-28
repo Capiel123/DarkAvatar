@@ -12,8 +12,17 @@ export class PBRMaterialLibrary {
     this.maxAniso = Math.min(4, renderer?.capabilities?.getMaxAnisotropy?.() || 4);
     this._maps = new Map();
     this._envs = new Map();
+    this._texLoader = new THREE.TextureLoader();
     this._trackedTextures = [];
     this._trackedMaterials = [];
+    this.detailUniforms = {
+      uDetailStrength: { value: 1.0 },
+    };
+  }
+
+  setDetailTier(tier = 'max') {
+    const val = tier === 'low' ? 0.0 : tier === 'high' ? 0.78 : 1.0;
+    this.detailUniforms.uDetailStrength.value = val;
   }
 
   _rand(seed) {
@@ -208,11 +217,13 @@ export class PBRMaterialLibrary {
     if (this._maps.has('metal')) return this._maps.get('metal');
     const size = 256;
     const rand = this._rand(4421);
+    const h = new Float32Array(size * size);
     const rCan = document.createElement('canvas');
     rCan.width = rCan.height = size;
     const ctx = rCan.getContext('2d');
     ctx.fillStyle = 'rgb(42,42,42)'; // ~0.16 base polished silver roughness
     ctx.fillRect(0, 0, size, size);
+    h.fill(0.5);
     for (let i = 0; i < 420; i++) {
       const y = rand() * size;
       const a = 0.06 + rand() * 0.14;
@@ -223,12 +234,349 @@ export class PBRMaterialLibrary {
       ctx.moveTo(0, y);
       ctx.lineTo(size, y + (rand() - 0.5) * 6);
       ctx.stroke();
+      const yi = Math.floor(y) % size;
+      const dv = (rand() - 0.5) * 0.25;
+      for (let x = 0; x < size; x++) h[yi * size + x] += dv;
     }
+    const nCan = this._heightToNormalCanvas(h, size, 0.9);
     const maps = {
       roughnessMap: this._finishTex(rCan, { repeat: [2, 2] }),
+      normalMap: this._finishTex(nCan, { repeat: [3, 3] }),
     };
     this._maps.set('metal', maps);
     return maps;
+  }
+
+  getSkinPoreMaps() {
+    if (this._maps.has('skinPore')) return this._maps.get('skinPore');
+    const size = 256;
+    const rand = this._rand(5501);
+    const h = new Float32Array(size * size);
+    for (let i = 0; i < h.length; i++) h[i] = 0.5 + (rand() - 0.5) * 0.08;
+    // Subtle organic skin pores (cell pits) tiled cleanly via shader without bloating base albedo
+    for (let k = 0; k < 2400; k++) {
+      const cx = Math.floor(rand() * size);
+      const cy = Math.floor(rand() * size);
+      const rad = 1.0 + rand() * 1.8;
+      const r2 = rad * rad;
+      const depth = 0.18 + rand() * 0.16;
+      const ir = Math.ceil(rad);
+      for (let dy = -ir; dy <= ir; dy++) {
+        for (let dx = -ir; dx <= ir; dx++) {
+          const d2 = dx * dx + dy * dy;
+          if (d2 > r2) continue;
+          const x = (cx + dx + size) % size;
+          const y = (cy + dy + size) % size;
+          const w = 1.0 - d2 / r2;
+          h[y * size + x] -= depth * w * w;
+        }
+      }
+    }
+    const nCan = this._heightToNormalCanvas(h, size, 1.35);
+    const maps = {
+      normalMap: this._finishTex(nCan, { repeat: [1, 1] }),
+    };
+    this._maps.set('skinPore', maps);
+    return maps;
+  }
+
+  _loadCachedWebp(key, url, { srgb = false, repeat = false } = {}) {
+    if (this._maps.has(key)) return this._maps.get(key);
+    const tex = this._texLoader.load(url);
+    tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.wrapS = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+    tex.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+    tex.flipY = false; // matches glTF embedded UV convention
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = this.maxAniso;
+    this._trackedTextures.push(tex);
+    this._maps.set(key, tex);
+    return tex;
+  }
+
+  getSkinThicknessMap() {
+    return this._loadCachedWebp('skinThickness', './assets/textures/avatar_skin_thickness.webp', { srgb: false, repeat: false });
+  }
+
+  getHairFlowMap() {
+    return this._loadCachedWebp('hairFlow', './assets/textures/hair_flow_map.webp', { srgb: false, repeat: true });
+  }
+
+  /**
+   * Injects a lightweight screen-space derivative tiling Detail Normal Map (256px)
+   * on top of ANY base normalMap (even when mat.normalMap is already assigned!).
+   */
+  _injectDetailNormalHook(mat, detailTex, cacheKey, tileScale, strength) {
+    if (!mat || !detailTex || mat.userData.__v5DetailKey === cacheKey) return;
+    mat.userData.__v5DetailKey = cacheKey;
+    const detailUni = this.detailUniforms.uDetailStrength;
+    mat.customProgramCacheKey = () => cacheKey;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uV5DetailNormal = { value: detailTex };
+      shader.uniforms.uV5DetailStrength = detailUni;
+      shader.uniforms.uV5DetailScale = { value: tileScale };
+      shader.uniforms.uV5DetailBase = { value: strength };
+
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vV5Uv;')
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvV5Uv = uv;');
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying vec2 vV5Uv;
+uniform sampler2D uV5DetailNormal;
+uniform float uV5DetailStrength;
+uniform float uV5DetailScale;
+uniform float uV5DetailBase;
+vec3 v5ApplyDetailNormal(vec3 n, vec3 pos, vec2 uv) {
+  float s = uV5DetailBase * uV5DetailStrength;
+  if (s <= 0.005) return n;
+  vec3 dn = texture2D(uV5DetailNormal, uv * uV5DetailScale).xyz * 2.0 - 1.0;
+  vec3 dp1 = dFdx(pos);
+  vec3 dp2 = dFdy(pos);
+  vec2 duv1 = dFdx(uv);
+  vec2 duv2 = dFdy(uv);
+  vec3 dp2perp = cross(dp2, n);
+  vec3 dp1perp = cross(n, dp1);
+  vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+  vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+  float invmax = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-6);
+  // Subtle fade at far screen distances to avoid shimmering
+  float mipFade = 1.0 - smoothstep(0.015, 0.06, length(duv1) + length(duv2));
+  vec2 dxy = dn.xy * (s * mipFade);
+  return normalize(n + (T * dxy.x + B * dxy.y) * invmax);
+}`
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          '#include <normal_fragment_maps>\nnormal = v5ApplyDetailNormal(normal, -vViewPosition, vV5Uv);'
+        );
+    };
+    mat.needsUpdate = true;
+  }
+
+  /**
+   * Arcane-inspired skin enhancement:
+   * - 256x256 tiling skin pore Detail Normal (distance-faded)
+   * - Lightweight Wrap Diffuse + warm Fake SSS terminator weighted by baked Thickness Map
+   */
+  enhanceSkinMaterial(mesh) {
+    if (!mesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const thicknessTex = this.getSkinThicknessMap();
+    const poreTex = this.getSkinPoreMaps().normalMap;
+    const detailUni = this.detailUniforms.uDetailStrength;
+
+    for (const mat of mats) {
+      if (!mat || !('roughness' in mat) || mat.userData.__v5Skin) continue;
+      mat.userData.__v5Skin = true;
+      this.optimizeTextureCaps(mat);
+      mat.envMapIntensity = 0.44;
+      if (mat.normalScale) mat.normalScale.set(0.28, 0.28);
+      mat.customProgramCacheKey = () => 'skin_arcane_sss_v5';
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uThicknessMap = { value: thicknessTex };
+        shader.uniforms.uSkinDetailNormal = { value: poreTex };
+        shader.uniforms.uDetailStrength = detailUni;
+
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec2 vV5Uv;')
+          .replace('#include <uv_vertex>', '#include <uv_vertex>\nvV5Uv = uv;');
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+varying vec2 vV5Uv;
+uniform sampler2D uThicknessMap;
+uniform sampler2D uSkinDetailNormal;
+uniform float uDetailStrength;
+vec3 v5SkinPoreNormal(vec3 n, vec3 pos, vec2 uv) {
+  float s = 0.20 * uDetailStrength;
+  if (s <= 0.005) return n;
+  vec3 dn = texture2D(uSkinDetailNormal, uv * 22.0).xyz * 2.0 - 1.0;
+  vec3 dp1 = dFdx(pos);
+  vec3 dp2 = dFdy(pos);
+  vec2 duv1 = dFdx(uv);
+  vec2 duv2 = dFdy(uv);
+  vec3 dp2perp = cross(dp2, n);
+  vec3 dp1perp = cross(n, dp1);
+  vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+  vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+  float invmax = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-6);
+  float mipFade = 1.0 - smoothstep(0.008, 0.04, length(duv1) + length(duv2));
+  vec2 dxy = dn.xy * (s * mipFade);
+  return normalize(n + (T * dxy.x + B * dxy.y) * invmax);
+}`
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            '#include <normal_fragment_maps>\nnormal = v5SkinPoreNormal(normal, -vViewPosition, vV5Uv);'
+          )
+          .replace(
+            '#include <lights_fragment_end>',
+            `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+  {
+    float thick = texture2D(uThicknessMap, vV5Uv).r;
+    vec3 sssTint = vec3(0.76, 0.36, 0.24);
+    vec3 v5SssAcc = vec3(0.0);
+    for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
+      vec3 lDir = directionalLights[i].direction;
+      vec3 lCol = directionalLights[i].color;
+      float ndl = dot(geometryNormal, lDir);
+      // Soft Arcane terminator without sunburned cheek cast
+      float wrap = clamp((ndl + 0.20) / 1.20, 0.0, 1.0) - clamp(ndl, 0.0, 1.0);
+      float band = smoothstep(-0.22, 0.06, ndl) * (1.0 - smoothstep(0.06, 0.34, ndl));
+      float back = pow(clamp(dot(geometryViewDir, -lDir), 0.0, 1.0), 3.0) * thick;
+      v5SssAcc += lCol * (sssTint * (band * (0.015 + 0.045 * thick) + back * 0.16) + vec3(0.92, 0.87, 0.80) * (wrap * 0.04));
+    }
+    reflectedLight.directDiffuse += diffuseColor.rgb * v5SssAcc;
+  }
+#endif`
+          );
+      };
+      mat.needsUpdate = true;
+    }
+  }
+
+  /**
+   * Kajiya-Kay dual-lobe anisotropic specular guided by wavy 2A/2B Hair Flow Map.
+   * Uses smooth view-space vertical tangent (zero UV-seam blocky triangle facets!).
+   */
+  enhanceHairMaterial(mesh) {
+    if (!mesh) return;
+    const meshName = String(mesh.name || '').toLowerCase();
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const flowTex = this.getHairFlowMap();
+
+    for (const mat of mats) {
+      if (!mat) continue;
+      this.optimizeTextureCaps(mat);
+      const matName = String(mat.name || '').toLowerCase();
+
+      // Soft feathered frontal hairline root cap: smooth alpha blending, zero depth-write seam
+      if (meshName.includes('base_raiz') || matName.includes('raiz')) {
+        mat.transparent = true;
+        mat.depthWrite = false;
+        mat.side = THREE.DoubleSide;
+        mat.polygonOffset = true;
+        mat.polygonOffsetFactor = -1;
+        mat.polygonOffsetUnits = -1;
+        mat.envMapIntensity = 0.12;
+        mat.roughness = 0.92;
+        mat.needsUpdate = true;
+        continue;
+      }
+
+      if (!('roughness' in mat) || mat.userData.__v5Hair) continue;
+      mat.userData.__v5Hair = true;
+      mat.envMapIntensity = 0.09;
+      mat.roughness = 0.92;
+      if ('specularIntensity' in mat) mat.specularIntensity = 0.25;
+      mat.customProgramCacheKey = () => 'hair_aniso_flow_v5d';
+      const detailUni = this.detailUniforms.uDetailStrength;
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uHairFlowMap = { value: flowTex };
+        shader.uniforms.uDetailStrength = detailUni;
+
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec2 vV5Uv;\nvarying vec3 vV5UpView;')
+          .replace('#include <uv_vertex>', '#include <uv_vertex>\nvV5Uv = uv;\nvV5UpView = normalize(mat3(viewMatrix) * vec3(0.0, 1.0, 0.0));');
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+varying vec2 vV5Uv;
+varying vec3 vV5UpView;
+uniform sampler2D uHairFlowMap;
+uniform float uDetailStrength;
+float v5StrandSpec(vec3 T, vec3 V, vec3 L, float expVal) {
+  vec3 H = normalize(L + V);
+  float dotTH = dot(T, H);
+  float sinTH = sqrt(max(0.0, 1.0 - dotTH * dotTH));
+  float dirAtten = smoothstep(-0.85, 0.15, dotTH);
+  return dirAtten * pow(sinTH, expVal);
+}`
+          )
+          .replace(
+            '#include <lights_fragment_end>',
+            `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+  {
+    vec3 flow = texture2D(uHairFlowMap, vV5Uv * vec2(1.8, 1.8)).rgb;
+    float waveX = (flow.x - 0.5) * 0.42;
+    float shift = (flow.z - 0.5) * 0.14;
+    vec3 upProj = vV5UpView - geometryNormal * dot(vV5UpView, geometryNormal);
+    vec3 baseT = (length(upProj) > 0.05) ? normalize(upProj) : normalize(cross(geometryNormal, vec3(1.0, 0.0, 0.0)) + vec3(0.0, 1e-4, 0.0));
+    vec3 sideT = normalize(cross(geometryNormal, baseT) + vec3(1e-4, 0.0, 0.0));
+    vec3 tFlow = normalize(baseT + sideT * waveX);
+    vec3 t1 = normalize(tFlow + geometryNormal * (shift - 0.05));
+    vec3 t2 = normalize(tFlow + geometryNormal * (shift + 0.11));
+    vec3 specAcc = vec3(0.0);
+    float anisoScale = 0.55 + 0.45 * uDetailStrength;
+    for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
+      vec3 lDir = directionalLights[i].direction;
+      vec3 lCol = directionalLights[i].color;
+      float ndl = smoothstep(0.18, 0.70, dot(geometryNormal, lDir));
+      float s1 = v5StrandSpec(t1, geometryViewDir, lDir, 68.0);
+      float s2 = v5StrandSpec(t2, geometryViewDir, lDir, 22.0);
+      specAcc += lCol * ndl * (vec3(0.75, 0.78, 0.85) * s1 * 0.014 + vec3(0.32, 0.20, 0.14) * s2 * 0.010);
+    }
+    reflectedLight.directSpecular += specAcc * anisoScale;
+  }
+#endif`
+          );
+      };
+      mat.needsUpdate = true;
+    }
+  }
+
+  /**
+   * Living eyes upgrade: crisp neutral catchlight cornea shell (zero blue/milky glaze!) + rich dark iris.
+   */
+  enhanceEyeMaterials(baseGroup) {
+    if (!baseGroup) return;
+    baseGroup.traverse((obj) => {
+      if (!obj.isMesh && !obj.isSkinnedMesh) return;
+      const nm = String(obj.name || '').toLowerCase();
+      if (nm.includes('avatar_cornea')) {
+        const corneaMat = new THREE.MeshPhysicalMaterial({
+          name: 'Mat_Cornea_Umida_V5',
+          color: new THREE.Color(0x000000),
+          transparent: true,
+          opacity: 0.24,
+          blending: THREE.AdditiveBlending,
+          roughness: 0.015,
+          metalness: 0.0,
+          clearcoat: 0.55,
+          clearcoatRoughness: 0.018,
+          ior: 1.38,
+          reflectivity: 1.0,
+          envMapIntensity: 0.22,
+          depthWrite: false,
+          side: THREE.FrontSide,
+        });
+        obj.material = corneaMat;
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+        obj.renderOrder = 2;
+        this._trackedMaterials.push(corneaMat);
+      } else if (nm.includes('avatar_olhos')) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const mat of mats) {
+          if (!mat) continue;
+          this.optimizeTextureCaps(mat);
+          mat.roughness = 0.18;
+          mat.envMapIntensity = 0.45;
+        }
+      }
+    });
   }
 
   /**
@@ -463,14 +811,53 @@ export class PBRMaterialLibrary {
     }
   }
 
+  _upgradeToPhysicalFabric(mat, sheenColor = 0x5c6475, sheen = 0.48, sheenRoughness = 0.72) {
+    if (mat.isMeshPhysicalMaterial) {
+      mat.sheen = sheen;
+      mat.sheenRoughness = sheenRoughness;
+      mat.sheenColor = new THREE.Color(sheenColor);
+      return mat;
+    }
+    const phys = new THREE.MeshPhysicalMaterial({
+      name: mat.name,
+      color: mat.color ? mat.color.clone() : new THREE.Color(0xffffff),
+      map: mat.map || null,
+      normalMap: mat.normalMap || null,
+      normalScale: mat.normalScale ? mat.normalScale.clone() : new THREE.Vector2(1, 1),
+      roughnessMap: mat.roughnessMap || null,
+      roughness: mat.roughness ?? 0.88,
+      metalnessMap: mat.metalnessMap || null,
+      metalness: mat.metalness ?? 0.0,
+      aoMap: mat.aoMap || null,
+      aoMapIntensity: mat.aoMapIntensity ?? 1.0,
+      emissive: mat.emissive ? mat.emissive.clone() : new THREE.Color(0x000000),
+      emissiveMap: mat.emissiveMap || null,
+      emissiveIntensity: mat.emissiveIntensity ?? 1.0,
+      side: mat.side,
+      transparent: mat.transparent,
+      opacity: mat.opacity,
+      alphaTest: mat.alphaTest,
+      sheen,
+      sheenRoughness,
+      sheenColor: new THREE.Color(sheenColor),
+    });
+    this._trackedMaterials.push(phys);
+    return phys;
+  }
+
   /**
-   * Enhance garment/accessory/scrunchie materials using shared procedural PBR maps.
+   * Enhance garment/accessory/scrunchie materials using shared procedural PBR maps,
+   * fabric sheen, baked AO preservation, and tiling 256px Detail Normal hooks.
    */
   enhanceGarmentMaterial(mesh, itemMeta = null) {
     if (!mesh) return;
     const meshName = String(mesh.name || '').toLowerCase();
+    const itemId = String(itemMeta?.id || '').toLowerCase();
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    const isSatin = meshName.includes('xuxinha') || itemMeta?.id === 'xuxinha_cetim' || /cetim|satin/i.test(itemMeta?.fabric || '');
+    const isSatin = meshName.includes('xuxinha') || itemId === 'xuxinha_cetim' || /cetim|satin/i.test(itemMeta?.fabric || '');
+    const isBakedFoldGarment = itemId === 'calca_carpenter' || itemId === 'calca_jeans_reta' || itemId === 'regata_ribana';
+
+    const hasUv = Boolean(mesh.geometry?.attributes?.uv);
 
     const outMats = mats.map((mat) => {
       if (!mat) return mat;
@@ -490,7 +877,7 @@ export class PBRMaterialLibrary {
           metalness: 0.05,
           sheen: 1.0,
           sheenRoughness: 0.24,
-          sheenColor: new THREE.Color(0x6d778c),
+          sheenColor: new THREE.Color(0x7c879e),
           clearcoat: 0.18,
           clearcoatRoughness: 0.28,
           envMapIntensity: 1.65,
@@ -505,26 +892,32 @@ export class PBRMaterialLibrary {
       const metalStr = String(itemMeta?.metal || '');
       const metalVal = Number(mat.metalness || 0);
 
-      // Polished silver / steel jewelry & buckles
+      // Polished silver / steel jewelry & buckles (+ micro-scratch tiling detail normal!)
       const isMetalMat = metalVal > 0.65 || (metalStr && !fabricStr && !/couro|algod/i.test(matName));
       if (isMetalMat) {
+        const mMaps = this.getMetalMaps();
         if (!mat.roughnessMap) {
-          mat.roughnessMap = this.getMetalMaps().roughnessMap;
+          mat.roughnessMap = mMaps.roughnessMap;
           mat.roughness = 1.0; // roughnessMap controls 0.12..0.28 range
         } else {
           mat.roughness = Math.min(mat.roughness, 0.26);
         }
         mat.metalness = Math.max(metalVal, 0.92);
         mat.envMapIntensity = 1.75;
+        if (hasUv) {
+          this._injectDetailNormalHook(mat, mMaps.normalMap, 'detail_metal_v5', 8.0, 0.18);
+        }
         return mat;
       }
 
-      // Leather boots, sneakers, belts, watch strap, cuff
+      // Leather boots, sneakers, belts, watch strap, cuff (+ pebble tiling detail normal!)
       if (/couro|leather/i.test(fabricStr) || /couro|leather/i.test(matName)) {
         const lMaps = this.getLeatherMaps();
         if (!mat.normalMap) {
           mat.normalMap = lMaps.normalMap;
           mat.normalScale = new THREE.Vector2(0.36, 0.36);
+        } else if (hasUv) {
+          this._injectDetailNormalHook(mat, lMaps.normalMap, 'detail_leather_v5', 10.0, 0.24);
         }
         if (!mat.roughnessMap) {
           mat.roughnessMap = lMaps.roughnessMap;
@@ -536,9 +929,10 @@ export class PBRMaterialLibrary {
         return mat;
       }
 
-      // Matte cotton, jersey, ribbed knit, denim, twill
-      if (/algod|ribana|jeans|sarja|tactel|malha/i.test(fabricStr) || /camiseta|regata|calca|cueca|shorts|meia/i.test(itemMeta?.id || '')) {
+      // Matte cotton, jersey, ribbed knit, denim, twill (+ sheen on heavy dark fabrics + tiling weave!)
+      if (/algod|ribana|jeans|sarja|tactel|malha|lona/i.test(fabricStr) || /camiseta|regata|calca|cueca|shorts|meia/i.test(itemId)) {
         const cMaps = this.getCottonMaps();
+        const hadBakedAO = Boolean(mat.aoMap);
         if (!mat.normalMap) {
           mat.normalMap = cMaps.normalMap;
           mat.normalScale = new THREE.Vector2(0.14, 0.14);
@@ -546,15 +940,37 @@ export class PBRMaterialLibrary {
         if (!mat.roughnessMap) {
           mat.roughness = Math.max(0.86, Number(mat.roughness || 0.88));
         }
-        if (!mat.aoMap && mesh.geometry?.attributes?.uv) {
-          if (!mesh.geometry.attributes.uv1 && mesh.geometry.attributes.uv) {
-            // Three.js r152+ uses uv1 for aoMap; reuse buffer view without cloning vertex data!
-            mesh.geometry.setAttribute('uv1', mesh.geometry.attributes.uv);
-          }
+        if (hasUv && !mesh.geometry.attributes.uv1) {
+          mesh.geometry.setAttribute('uv1', mesh.geometry.attributes.uv);
+        }
+        if (!hadBakedAO && hasUv) {
           mat.aoMap = cMaps.aoMap;
           mat.aoMapIntensity = 0.22;
+        } else if (hadBakedAO) {
+          mat.aoMapIntensity = isBakedFoldGarment ? 0.42 : 0.45;
         }
-        mat.envMapIntensity = 0.48;
+
+        // Enable grazing-angle Sheen on dark heavyweight garments for realistic rim silhouette
+        const darkGarment = /regata_ribana|calca_carpenter|calca_jeans_reta|camiseta_reserva_chumbo|shorts_nike_preto|cueca_base/.test(itemId);
+        let finalMat = mat;
+        if (darkGarment) {
+          const isDenim = itemId === 'calca_jeans_reta';
+          finalMat = this._upgradeToPhysicalFabric(
+            mat,
+            isDenim ? 0x6c7a92 : itemId === 'camiseta_reserva_chumbo' ? 0x6c717a : 0x5c6475,
+            isDenim ? 0.52 : 0.48,
+            isDenim ? 0.68 : 0.74,
+          );
+          if (isBakedFoldGarment && finalMat.normalScale) {
+            finalMat.normalScale.set(0.65, 0.65);
+          }
+        }
+        finalMat.envMapIntensity = 0.48;
+        // Inject 256px tiling cotton weave detail normal on top of base/baked fold normal map!
+        if (hasUv) {
+          this._injectDetailNormalHook(finalMat, cMaps.normalMap, 'detail_cotton_v5', 14.0, isBakedFoldGarment ? 0.22 : 0.16);
+        }
+        return finalMat;
       }
 
       return mat;
