@@ -1201,6 +1201,7 @@ async function boot() {
     avatar.updateHairDynamics(dt, yawVel, accelLocalX, accelLocalZ, isWalking);
     avatar.applySleepPose(dt, elapsed);
     avatar.update(dt);
+    avatar.updateCorrectiveShapes(dt, isWalking, knockPhase !== 'none');
     camCtrl.update(dt);
     stage.post?.updateDofState(dt, camCtrl.camera, avatar.getHeadWorldPosition(headWorldTmp), camCtrl.activePreset);
     stage.updateTreadmill(dt, currentEnv === 'closet' && walkInPlace && !walkTarget ? walkSpeed * walkMoveBlend : 0, avatar.root.rotation.y);

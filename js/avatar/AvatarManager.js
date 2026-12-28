@@ -1641,6 +1641,52 @@ export class AvatarManager {
     }
   }
 
+  /**
+   * V6.0 zero-allocation corrective shape key drivers linked to drinkBlend, knock, walk & UpLeg swing.
+   */
+  updateCorrectiveShapes(dt, isWalking = false, isKnocking = false) {
+    const dict = this.bodyMesh?.morphTargetDictionary;
+    const inf = this.bodyMesh?.morphTargetInfluences;
+    if (!dict || !inf) return;
+
+    const safeDt = Math.min(dt, 0.05);
+    const alpha = 1 - Math.exp(-10.0 * safeDt);
+
+    // 1) Biceps & forearm flex (driven by drinkBlend + subtle elbow angle)
+    const iBic = dict.Corr_Biceps_Flex;
+    if (iBic !== undefined) {
+      let targetBic = this.drinkBlend;
+      const rFore = this._findMasterBone('mixamorig:RightForeArm');
+      if (rFore && isKnocking) targetBic = Math.max(targetBic, 0.55);
+      if (rFore) {
+        const bend = Math.min(1.0, Math.abs(rFore.rotation.x) * 0.7 + Math.abs(rFore.rotation.z) * 0.5);
+        targetBic = Math.max(targetBic, THREE.MathUtils.clamp((bend - 0.18) * 1.15, 0.0, 0.65));
+      }
+      inf[iBic] = (inf[iBic] || 0) + (Math.min(1.0, targetBic) - (inf[iBic] || 0)) * alpha;
+    }
+
+    // 2) Shoulder / axilla / pec crease preservation during Knock & Walk
+    const iSh = dict.Corr_Shoulder_Fold;
+    if (iSh !== undefined) {
+      const targetSh = isKnocking ? 0.92 : (isWalking ? 0.45 : Math.max(0.0, this.drinkBlend * 0.65));
+      inf[iSh] = (inf[iSh] || 0) + (targetSh - (inf[iSh] || 0)) * alpha;
+    }
+
+    // 3) Hip / glute roundness preservation linked to UpLeg swing in Mixamo_Walk
+    const iHip = dict.Corr_Hip_Glute_Walk;
+    if (iHip !== undefined) {
+      let swing = 0.0;
+      if (isWalking) {
+        const lLeg = this._findMasterBone('mixamorig:LeftUpLeg');
+        const rLeg = this._findMasterBone('mixamorig:RightUpLeg');
+        const lx = lLeg ? Math.abs(lLeg.rotation.x) : 0;
+        const rx = rLeg ? Math.abs(rLeg.rotation.x) : 0;
+        swing = THREE.MathUtils.clamp(Math.max(lx, rx) * 2.1, 0.25, 1.0);
+      }
+      inf[iHip] = (inf[iHip] || 0) + (swing - (inf[iHip] || 0)) * alpha;
+    }
+  }
+
   getDebugInfo() {
     const morphs = {};
     if (this.bodyMesh?.morphTargetDictionary) {

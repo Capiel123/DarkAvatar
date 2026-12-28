@@ -214,7 +214,7 @@ def refine_one(glb_path, body_bvh):
     sub = cap_obj.modifiers.new("SubsurfCap", "SUBSURF")
     sub.levels = 1
     sub.render_levels = 1
-    sub.boundary_smooth = "PRESERVE_CORNERS"
+    sub.boundary_smooth = "ALL"
     bpy.ops.object.modifier_apply(modifier=sub.name)
 
     # Re-conform subdivided cap lightly so curved arch stays flush above forehead
@@ -239,9 +239,24 @@ def refine_one(glb_path, body_bvh):
     bpy.context.view_layer.objects.active = base
     bpy.ops.object.join()
 
-    # Ensure smooth shading and clean Head=1.0 skinning on Cabelo_Preso_Base
+    # Ensure smooth shading, uniform top-center normals (eliminates dark stripe), and clean Head=1.0 skinning
     for poly in base.data.polygons:
         poly.use_smooth = True
+    base.data.calc_normals_split()
+    crown_c = Vector((0.0, -0.01, 1.63))
+    nrms_out = []
+    bm_mw_n = base.matrix_world
+    for l in base.data.loops:
+        v = base.data.vertices[l.vertex_index]
+        p = bm_mw_n @ v.co
+        if p.z > 1.66 and abs(p.x) < 0.055:
+            rad = (p - crown_c).normalized()
+            w = _smoothstep(1.66, 1.72, p.z) * (1.0 - _smoothstep(0.025, 0.055, abs(p.x))) * 0.85
+            nrms_out.append(l.normal.lerp(rad, w).normalized())
+        else:
+            nrms_out.append(l.normal.copy())
+    base.data.use_auto_smooth = True
+    base.data.normals_split_custom_set(nrms_out)
     for vg in list(base.vertex_groups):
         if vg.name != "mixamorig:Head":
             for v in base.data.vertices:

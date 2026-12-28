@@ -1,6 +1,6 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V5.3",
+  "version": "V6.0",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
@@ -495,7 +495,10 @@
     "Cinto_Ativo": "Cinto Ativo"
   },
   "hiddenBodyMorphs": [
-    "Cinto_Ativo"
+    "Cinto_Ativo",
+    "Corr_Biceps_Flex",
+    "Corr_Shoulder_Fold",
+    "Corr_Hip_Glute_Walk"
   ],
   "categories": [
     {
