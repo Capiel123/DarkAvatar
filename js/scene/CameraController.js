@@ -84,9 +84,12 @@ export class CameraController {
       } else if (id === 'upper') {
         dyTgt = -0.14;
         distScale = 1.22;
-      } else if (id === 'room') {
+      } else if (id === 'room' || id === 'office') {
         dyTgt = -0.22;
         distScale = 1.12;
+      } else if (id === 'office_desk') {
+        dyTgt = -0.14;
+        distScale = 1.18;
       } else {
         dyTgt = -0.2;
         distScale = 1.14;
@@ -101,7 +104,7 @@ export class CameraController {
 
   setMobileDrawerState(expanded, env = this._mobileEnv) {
     const nextExp = Boolean(expanded);
-    const nextEnv = env === 'bedroom' || env === 'acervo' ? env : 'closet';
+    const nextEnv = env === 'bedroom' || env === 'acervo' || env === 'office' ? env : 'closet';
     const changed = nextExp !== this._mobileDrawerExpanded || nextEnv !== this._mobileEnv;
     this._mobileDrawerExpanded = nextExp;
     this._mobileEnv = nextEnv;
@@ -131,13 +134,19 @@ export class CameraController {
   }
 
   setEnvironmentBounds(env) {
-    this._mobileEnv = env === 'bedroom' || env === 'acervo' ? env : 'closet';
+    this._mobileEnv = env === 'bedroom' || env === 'acervo' || env === 'office' ? env : 'closet';
     if (env === 'acervo') {
       this.controls.minDistance = 0.75;
       this.controls.maxDistance = 4.8;
       this.controls.minPolarAngle = 0.18;
       this.controls.maxPolarAngle = Math.PI * 0.56;
       this._roomClamp = { minX: -4.25, maxX: 4.25, minZ: -4.15, maxZ: 4.75, minY: 0.35, maxY: 4.65 };
+    } else if (env === 'office') {
+      this.controls.minDistance = 0.72;
+      this.controls.maxDistance = 5.4;
+      this.controls.minPolarAngle = 0.22;
+      this.controls.maxPolarAngle = Math.PI * 0.55;
+      this._roomClamp = { minX: -2.95, maxX: 2.95, minZ: -2.45, maxZ: 2.55, minY: 0.35, maxY: 2.88 };
     } else if (env === 'bedroom') {
       this.controls.minDistance = 0.72;
       this.controls.maxDistance = 6.4;

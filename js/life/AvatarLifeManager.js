@@ -303,7 +303,77 @@ const DIALOGS = {
     'Tô olhando direto pra você, sim. Não finge que não percebeu.',
     'Quando cansar de brincar de estilista, me joga de volta pro Quarto.',
   ],
+  enterOffice: [
+    'Estúdio. Duas telas, madeira maciça e zero desculpa pra não entregar o projeto.',
+    'Gabinete aquário brilhando, cortina blackout, ar gelado. Só falta o cliente pagar no prazo.',
+    'Escritório pronto. É aqui que eu converto cafeína e crise existencial em keyframes.',
+  ],
+  workStart: [
+    'Fone no ouvido, timeline aberta. Agora finge que não me atrapalha até o render terminar.',
+    'Iniciando expediente. Se o After travar em 98%, eu apago essa aba por conta própria.',
+    'Mãos no teclado sem fio. Vamos lá tentar arrancar dopamina e dinheiro desse monitor.',
+  ],
+  workStop: [
+    'Pausei o trabalho. Pelo menos as costas em polígonos agradecem.',
+    'Export salvo. Hora de fingir que não vou revisar tudo de novo daqui a cinco minutos.',
+    'Encerrei o bloco. Se não rendeu grana, pelo menos não piorei o burnout.',
+  ],
+  workPayoutSmall: [
+    'Caiu +R$ {amount} por {gig}. Dopamina liberada com sucesso; já dá pra justificar esse gabinete aquário.',
+    '+R$ {amount} na conta ({gig}). Não vai comprar uma casa nórdica, mas paga o café gelado.',
+    'Aprovaram {gig}: +R$ {amount}. Um milagre modesto na economia do audiovisual.',
+  ],
+  workPayoutBig: [
+    'Aprovaram {gig} de primeira sem pedir "dá pra deixar mais dinâmico?". +R$ {amount}. Glitch na Matrix.',
+    '+R$ {amount} por {gig}! O sistema de recompensa variável finalmente lembrou que eu existo.',
+    'Jackpot criativo: +R$ {amount} em {gig}. Vou até olhar pro monitor com respeito por cinco minutos.',
+  ],
+  workNoPay: [
+    'R$ 0 em {gig}. Cliente pediu "só um ajustezinho" que refaz o vídeo inteiro. Clássico.',
+    'Render travou nos 98% em {gig}. Dopamina cancelada; saldo inalterado.',
+    'R$ 0 dessa vez — {gig} foi pro portfólio porque o cliente sumiu no WhatsApp.',
+    'Color grading descartado em {gig}. Trabalhei pela exposição, literalmente.',
+    'Mais um bloco de revisão sem pix ({gig}). Às vezes a vida é só uma tela de loading sem barra.',
+  ],
+  workExhausted: [
+    'Bateria em 12%. Se eu continuar editando nesse estado, vou exportar tela preta. Parei por sobrevivência.',
+    'Exausto. Nem a dopamina de um pix salva meu rig agora — cama ou água antes de voltar.',
+  ],
+  curtainClosed: [
+    'Blackout fechado. Agora o RGB respira e a calibração de cor do monitor faz sentido.',
+    'Modo caverna cinematográfica ativado. Mundo real oficialmente mutado.',
+  ],
+  curtainOpened: [
+    'Cortina aberta. Obrigado por me lembrar que existe luz natural além do monitor.',
+    'Vista nórdica liberada de novo. Só cuidado com o reflexo na timeline.',
+  ],
+  acOn: [
+    'Ar-condicionado em 20°C. A melhor invenção já feita pro Brasil — mesmo que eu seja código.',
+    'Gelando o estúdio. Pelo menos aqui o PC e eu trabalhamos em paz.',
+  ],
+  acOff: [
+    'Desligou o ar. Economia de energia ou teste de resistência térmica?',
+    'Sem ar agora. Já prepara o rabo de cavalo com xuxinha de cetim se esquentar.',
+  ],
+  casualOffice: [
+    'Três telas pra animar, ilustrar e editar — e você só clicou em "Falar". Foco, sócio.',
+    'Esse monitor em braço articulado ficou melhor que o meu setup mental.',
+    'Uma cadeira cinza minimalista e uma gamer branca e preta. Versatilidade ou indecisão de design?',
+    'Clica na mesa se quiser me botar pra trabalhar e testar sua sorte na dopamina.',
+  ],
 };
+
+const CREATIVE_GIGS = [
+  'um corte de edição',
+  'um color grading noir',
+  'um keyframe de animação 3D',
+  'uma ilustração de capa',
+  'um motion gráfico',
+  'um storyboard de cinema',
+  'um teaser audiovisual',
+  'uma vinheta em 3D',
+  'um look dev de cena',
+];
 
 function formatDialog(tpl, climate) {
   if (!tpl || !climate) return tpl;
@@ -328,14 +398,23 @@ function pick(list, seed) {
 }
 
 export class AvatarLifeManager {
-  constructor({ onChange = () => {}, onDialog = () => {} } = {}) {
+  constructor({
+    onChange = () => {},
+    onDialog = () => {},
+    onWorkEvent = () => {},
+    onWorkStoppedByExhaustion = () => {},
+  } = {}) {
     this.onChange = onChange;
     this.onDialog = onDialog;
+    this.onWorkEvent = onWorkEvent;
+    this.onWorkStoppedByExhaustion = onWorkStoppedByExhaustion;
     this.state = this._load();
     this.lastDialog = null;
     this._tickCount = 0;
     this._lastNagAt = Date.now();
     this._nagCooldownMs = 46000;
+    this._workCycleElapsed = 0;
+    this._nextWorkCycleSec = 9.5 + Math.random() * 4.0;
   }
 
   _defaultState() {
@@ -345,6 +424,12 @@ export class AvatarLifeManager {
       hydration: 68,
       energy: 82,
       mood: 80,
+      motivation: 68,
+      money: 0,
+      gigsCompleted: 0,
+      workDryStreak: 0,
+      lastWorkPayout: 0,
+      isWorking: false,
       isSleeping: false,
       muted: false,
       lastUpdatedAt: now,
@@ -355,6 +440,12 @@ export class AvatarLifeManager {
       hairId: 'longo',
       onlyUnderwear: false,
       isNaked: false,
+      npcProfile: {
+        profession: 'audiovisual_animation',
+        skills: { animation: 3, cinema: 3, editing: 3, illustration: 3 },
+        curtainClosed: false,
+        acEnabled: true,
+      },
     };
   }
 
@@ -363,9 +454,23 @@ export class AvatarLifeManager {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return this._defaultState();
       const parsed = JSON.parse(raw);
-      const merged = { ...this._defaultState(), ...parsed };
+      const def = this._defaultState();
+      const merged = {
+        ...def,
+        ...parsed,
+        npcProfile: {
+          ...def.npcProfile,
+          ...(parsed.npcProfile || {}),
+          skills: { ...def.npcProfile.skills, ...(parsed.npcProfile?.skills || {}) },
+        },
+      };
       if (!Number.isFinite(merged.hydration)) merged.hydration = 68;
+      if (!Number.isFinite(merged.motivation)) merged.motivation = 68;
+      if (!Number.isFinite(merged.money)) merged.money = 0;
+      if (!Number.isFinite(merged.gigsCompleted)) merged.gigsCompleted = 0;
+      if (!Number.isFinite(merged.workDryStreak)) merged.workDryStreak = 0;
       if (!Number.isFinite(merged.lastDrankAt)) merged.lastDrankAt = Date.now();
+      merged.isWorking = false; // never boot stuck sitting at desk
       return merged;
     } catch {
       return this._defaultState();
@@ -398,6 +503,7 @@ export class AvatarLifeManager {
 
   getMoodLabel() {
     if (this.state.isSleeping) return 'Dormindo';
+    if (this.state.isWorking) return 'Focado';
     if (this.state.isNaked) return 'Exposto';
     if (this.state.hunger <= 30) return 'Faminto';
     if (this.state.hydration <= 28) return 'Com sede';
@@ -415,12 +521,18 @@ export class AvatarLifeManager {
       hydration: Math.round(this.state.hydration),
       energy: Math.round(this.state.energy),
       mood: Math.round(this.state.mood),
+      motivation: Math.round(this.state.motivation ?? 68),
+      money: Math.round(this.state.money || 0),
+      gigsCompleted: this.state.gigsCompleted || 0,
+      lastWorkPayout: Math.round(this.state.lastWorkPayout || 0),
+      isWorking: Boolean(this.state.isWorking),
       isSleeping: Boolean(this.state.isSleeping),
       muted: Boolean(this.state.muted),
       moodLabel: this.getMoodLabel(),
       onlyUnderwear: Boolean(this.state.onlyUnderwear),
       isNaked: Boolean(this.state.isNaked),
       hairId: this.state.hairId,
+      npcProfile: this.state.npcProfile,
       hoursSinceFed: Number(((now - (this.state.lastFedAt || now)) / 3600000).toFixed(1)),
       hoursSinceDrank: Number(((now - (this.state.lastDrankAt || now)) / 3600000).toFixed(1)),
       underwearHours: this.state.underwearSinceAt
@@ -433,7 +545,7 @@ export class AvatarLifeManager {
   }
 
   _recomputeMood() {
-    let base = this.state.hunger * 0.32 + this.state.hydration * 0.32 + this.state.energy * 0.24 + 12;
+    let base = this.state.hunger * 0.28 + this.state.hydration * 0.22 + this.state.energy * 0.32 + (this.state.motivation ?? 68) * 0.18;
     if (this.state.isNaked) base -= 24;
     else if (this.state.onlyUnderwear) base -= 14;
     if (this.state.hairId === 'careca') base -= 12;
@@ -514,9 +626,75 @@ export class AvatarLifeManager {
       const line = this._pickClimateLine(climate, Math.floor(now / 1000));
       if (line) this._say(line.text, line.tag, 7600);
     } else {
-      const pool = environment === 'bedroom' ? DIALOGS.casualRoom : DIALOGS.casualCloset;
+      const pool = environment === 'bedroom' ? DIALOGS.casualRoom : environment === 'office' ? DIALOGS.casualOffice : DIALOGS.casualCloset;
       this._say(pick(pool, Math.floor(now / 1000)), this.getMoodLabel(), 6800);
     }
+  }
+
+  _runWorkCycle(forcePayout = false) {
+    const now = Date.now();
+    const gig = pick(CREATIVE_GIGS, now + this.state.gigsCompleted + this._tickCount);
+    const hitChance = clamp((0.50 + (this.state.workDryStreak || 0) * 0.14 + ((this.state.motivation ?? 68) - 50) * 0.002) * 100, 35, 88) / 100;
+    const isHit = forcePayout || Math.random() < hitChance;
+
+    if (isHit) {
+      const isBig = Math.random() < 0.14;
+      const amount = isBig
+        ? Math.round(340 + Math.random() * 280)
+        : Math.round(55 + Math.random() * 185);
+      this.state.money = Math.round((this.state.money || 0) + amount);
+      this.state.motivation = clamp((this.state.motivation ?? 68) + (isBig ? 18 : 11));
+      this.state.mood = clamp(this.state.mood + (isBig ? 14 : 9));
+      this.state.gigsCompleted = (this.state.gigsCompleted || 0) + 1;
+      this.state.workDryStreak = 0;
+      this.state.lastWorkPayout = amount;
+      const tpl = pick(isBig ? DIALOGS.workPayoutBig : DIALOGS.workPayoutSmall, now);
+      const txt = tpl.replaceAll('{amount}', String(amount)).replaceAll('{gig}', gig);
+      this._say(txt, isBig ? 'Jackpot' : `+R$ ${amount}`, 8200, true);
+      const evt = { type: 'payout', amount, big: isBig, gig, money: this.state.money };
+      this.onWorkEvent?.(evt);
+      this._save();
+      this._emitChange();
+      return evt;
+    }
+
+    this.state.workDryStreak = (this.state.workDryStreak || 0) + 1;
+    this.state.lastWorkPayout = 0;
+    const portfolioGain = Math.random() < 0.35;
+    this.state.motivation = clamp((this.state.motivation ?? 68) + (portfolioGain ? 2 : -4));
+    const txt = pick(DIALOGS.workNoPay, now + this.state.workDryStreak).replaceAll('{gig}', gig);
+    this._say(txt, 'R$ 0', 7800, true);
+    const evt = { type: 'miss', amount: 0, big: false, gig, money: this.state.money };
+    this.onWorkEvent?.(evt);
+    this._save();
+    this._emitChange();
+    return evt;
+  }
+
+  stepWork(dtSeconds) {
+    if (!this.state.isWorking) return;
+    const safeDt = Math.max(0, Math.min(dtSeconds, 5));
+    // Working drains energy (fatigue) faster & mildly drains hunger/hydration
+    this.state.energy = clamp(this.state.energy - safeDt * 0.16);
+    this.state.hydration = clamp(this.state.hydration - safeDt * 0.055);
+    this.state.hunger = clamp(this.state.hunger - safeDt * 0.04);
+
+    if (this.state.energy <= 12) {
+      this.setWorking(false, 'exhausted');
+      this.onWorkStoppedByExhaustion?.();
+      return;
+    }
+
+    this._workCycleElapsed += safeDt;
+    if (this._workCycleElapsed >= this._nextWorkCycleSec) {
+      this._workCycleElapsed = 0;
+      this._nextWorkCycleSec = 9.5 + Math.random() * 4.0;
+      this._runWorkCycle(false);
+    }
+  }
+
+  forceWorkCycleForTest(forcePayout = true) {
+    return this._runWorkCycle(forcePayout);
   }
 
   tick(dtSeconds) {
@@ -526,6 +704,8 @@ export class AvatarLifeManager {
       this.state.energy = clamp(this.state.energy + safeDt * 2.5);
       this.state.hunger = clamp(this.state.hunger - safeDt * 0.04);
       this.state.hydration = clamp(this.state.hydration - safeDt * 0.025);
+    } else if (this.state.isWorking) {
+      this.stepWork(safeDt);
     } else {
       this.state.hunger = clamp(this.state.hunger - safeDt * 0.03);
       this.state.hydration = clamp(this.state.hydration - safeDt * 0.045);
@@ -654,6 +834,57 @@ export class AvatarLifeManager {
     const spec = map[profile];
     if (!spec) return;
     this._say(formatDialog(pick(spec.pool, now), climate), spec.tag, 8200);
+  }
+
+  onEnterOffice() {
+    this._say(pick(DIALOGS.enterOffice, Date.now()), 'Estúdio', 7400);
+  }
+
+  setWorking(active, reason = 'manual') {
+    const next = Boolean(active);
+    if (next && this.state.isSleeping) this.state.isSleeping = false;
+    if (next && this.state.energy <= 12) {
+      this._say(pick(DIALOGS.workExhausted, Date.now()), 'Exausto', 8200, true);
+      return false;
+    }
+    if (this.state.isWorking === next) return next;
+    this.state.isWorking = next;
+    this._workCycleElapsed = 0;
+    this._nextWorkCycleSec = 9.5 + Math.random() * 4.0;
+    this.state.lastUpdatedAt = Date.now();
+    this._recomputeMood();
+    this._save();
+    this._emitChange();
+
+    const now = Date.now();
+    if (next) {
+      this._say(pick(DIALOGS.workStart, now), 'Focado', 7600, true);
+    } else if (reason === 'exhausted') {
+      this._say(pick(DIALOGS.workExhausted, now), 'Exausto', 8400, true);
+    } else if (reason !== 'silent') {
+      this._say(pick(DIALOGS.workStop, now), this.getMoodLabel(), 6800, true);
+    }
+    return next;
+  }
+
+  toggleWorking() {
+    return this.setWorking(!this.state.isWorking);
+  }
+
+  onCurtainToggled(closed) {
+    this.setNpcRoomPref('curtainClosed', Boolean(closed));
+    this._say(pick(closed ? DIALOGS.curtainClosed : DIALOGS.curtainOpened, Date.now()), closed ? 'Blackout' : 'Luz natural', 6800);
+  }
+
+  onAcToggled(enabled) {
+    this.setNpcRoomPref('acEnabled', Boolean(enabled));
+    this._say(pick(enabled ? DIALOGS.acOn : DIALOGS.acOff, Date.now()), enabled ? '20°C' : 'Ar off', 6800);
+  }
+
+  setNpcRoomPref(key, value) {
+    if (!this.state.npcProfile) this.state.npcProfile = {};
+    this.state.npcProfile[key] = value;
+    this._save();
   }
 
   onEnterAcervo() {
@@ -802,10 +1033,14 @@ export class AvatarLifeManager {
     } else if (this.state.hairId === 'careca') {
       this._say(pick(DIALOGS.hairCareca, now), 'Incomodado', 8800, true);
     } else {
-      let pool = environment === 'bedroom' ? [...DIALOGS.casualRoom] : DIALOGS.casualCloset;
-      if (environment === 'bedroom' && roomCtx) {
+      let pool = environment === 'bedroom'
+        ? [...DIALOGS.casualRoom]
+        : environment === 'office'
+          ? [...DIALOGS.casualOffice]
+          : DIALOGS.casualCloset;
+      if ((environment === 'bedroom' || environment === 'office') && roomCtx) {
         const cLine = roomCtx.climate ? this._pickClimateLine(roomCtx.climate, this._tickCount + Math.floor(now / 1000)) : null;
-        if (cLine && Math.random() < 0.55) {
+        if (cLine && Math.random() < 0.45) {
           this._say(cLine.text, cLine.tag, 8600, true);
           return;
         }

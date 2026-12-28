@@ -50,6 +50,7 @@ export class BedroomScene {
     this.bedObstacle = { minX: -2.55, maxX: -0.05, minZ: -2.8, maxZ: -0.15 };
     this.fridgeObstacle = { minX: 1.54, maxX: 2.38, minZ: -3.00, maxZ: -2.08 };
     this.fridgeAnchor = new THREE.Vector3(1.65, 0, -1.65);
+    this.officeDoorAnchor = new THREE.Vector3(-2.18, 0, 0.88);
     this.bedAnchor = new THREE.Vector3(0.24, 0, -1.25);
     this.sleepPose = {
       position: new THREE.Vector3(-0.94, 0.558, -0.54),
@@ -71,6 +72,7 @@ export class BedroomScene {
     this._buildNightstandAndLamp();
     this._buildSideTableAndBowl();
     this._buildFrigobar();
+    this._buildOfficeDoor();
   }
 
   _trackTex(tex) {
@@ -1659,6 +1661,83 @@ export class BedroomScene {
         wl.baseIntensity = isNight ? 2.6 : isDay ? 0.65 : 2.2;
       }
     }
+  }
+
+  _buildOfficeDoor() {
+    const doorGroup = new THREE.Group();
+    doorGroup.name = 'OfficeDoorGroup';
+    doorGroup.position.set(-3.07, 0, 0.88);
+
+    const frameMat = this._trackMat(new THREE.MeshStandardMaterial({
+      color: 0x0d0f13,
+      roughness: 0.45,
+      metalness: 0.42,
+      envMapIntensity: 0.35,
+    }));
+    const leafMat = this._trackMat(new THREE.MeshStandardMaterial({
+      color: 0x14171c,
+      roughness: 0.56,
+      metalness: 0.24,
+      envMapIntensity: 0.32,
+    }));
+    const handleMat = this._trackMat(new THREE.MeshStandardMaterial({
+      color: 0xb0b8c4,
+      roughness: 0.24,
+      metalness: 0.90,
+      envMapIntensity: 0.92,
+    }));
+    const seamGlowMat = this._trackMat(new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0x9ecaff).multiplyScalar(1.25),
+      toneMapped: false,
+    }));
+
+    const frameL = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.08, 2.34, 0.065)), frameMat);
+    frameL.position.set(0.02, 1.17, -0.49);
+    const frameR = frameL.clone();
+    frameR.position.set(0.02, 1.17, 0.49);
+    const frameTop = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.08, 0.065, 1.045)), frameMat);
+    frameTop.position.set(0.02, 2.34, 0);
+    const threshold = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.11, 0.022, 1.06)), frameMat);
+    threshold.position.set(0.03, 0.011, 0);
+    doorGroup.add(frameL, frameR, frameTop, threshold);
+
+    const slab = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.055, 2.28, 0.92)), leafMat);
+    slab.position.set(0.01, 1.15, 0);
+    slab.userData.interactable = 'door_office';
+    doorGroup.add(slab);
+
+    const handle = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.042, 0.36, 0.02)), handleMat);
+    handle.position.set(0.052, 1.06, -0.32);
+    doorGroup.add(handle);
+
+    // Discreet cool-blue light slit hinting at the Nordic Dark studio behind the door
+    const sideLight = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.016, 2.26, 0.014)), seamGlowMat);
+    sideLight.position.set(0.046, 1.15, -0.456);
+    const bottomLight = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.016, 0.014, 0.90)), seamGlowMat);
+    bottomLight.position.set(0.046, 0.024, 0);
+    doorGroup.add(sideLight, bottomLight);
+
+    const hit = new THREE.Mesh(
+      this._trackGeo(new THREE.BoxGeometry(0.28, 2.42, 1.16)),
+      this._trackMat(new THREE.MeshBasicMaterial({ visible: false })),
+    );
+    hit.position.set(0.10, 1.21, 0);
+    hit.userData.interactable = 'door_office';
+    doorGroup.add(hit);
+
+    this.wallGroups.left.add(doorGroup);
+    this.interactables.push(slab, hit);
+  }
+
+  getVisibleInteractables() {
+    return this.interactables.filter((mesh) => {
+      let cur = mesh;
+      while (cur) {
+        if (!cur.visible) return false;
+        cur = cur.parent;
+      }
+      return true;
+    });
   }
 
   setRainEnabled(enabled) {

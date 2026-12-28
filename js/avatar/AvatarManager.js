@@ -148,6 +148,37 @@ export class AvatarManager {
     this._dkQTarget = new THREE.Quaternion();
     this._dkQSaved = new THREE.Quaternion();
     this._dkEHead = new THREE.Euler();
+
+    // Procedural working animation state & wireless headphones (zero-alloc scratch math)
+    this.isWorking = false;
+    this.workBlend = 0.0;
+    this.workStartYaw = 0.0;
+    this.workTargetYaw = Math.PI;
+    this.workSeatPos = new THREE.Vector3(-0.22, 0, -0.96);
+    this.workStandPos = new THREE.Vector3(-0.22, 0, -0.42);
+    this.workKeyboardWorld = new THREE.Vector3(-0.30, 0.785, -1.47);
+    this.workMouseWorld = new THREE.Vector3(0.06, 0.785, -1.46);
+    this.workMouseOffset = { x: 0, z: 0 };
+    this.workHeadphonesGroup = null;
+
+    this._wkP0 = new THREE.Vector3();
+    this._wkP1 = new THREE.Vector3();
+    this._wkP2 = new THREE.Vector3();
+    this._wkRight = new THREE.Vector3();
+    this._wkUp = new THREE.Vector3();
+    this._wkFwd = new THREE.Vector3();
+    this._wkTgt = new THREE.Vector3();
+    this._wkPole = new THREE.Vector3();
+    this._wkToTgt = new THREE.Vector3();
+    this._wkToTgtN = new THREE.Vector3();
+    this._wkPerp = new THREE.Vector3();
+    this._wkMidIk = new THREE.Vector3();
+    this._wkCurDir = new THREE.Vector3();
+    this._wkDesDir = new THREE.Vector3();
+    this._wkETmp = new THREE.Euler();
+    this._wkQTmp = new THREE.Quaternion();
+    this._wkQBlend = new THREE.Quaternion();
+    this._wkPosTmp = new THREE.Vector3();
   }
 
   _tuneMaterialEnv(mesh) {
@@ -230,6 +261,9 @@ export class AvatarManager {
 
     // Initialize procedural drink bottles/can on RightHand
     this._initDrinkProp();
+
+    // Initialize wireless over-ear headphones on Head bone (visible only while working)
+    this._initWorkHeadphones();
 
     // Apply initial hair/beard toggles
     await this.setHairOption(this.hairOptionId);
@@ -1121,31 +1155,42 @@ export class AvatarManager {
     let targetEyePitch = 0.0;
 
     if (active && !this.isSleeping && this.sleepBlend <= 0.02) {
-      head.getWorldPosition(this._lookHeadPos);
-      this._lookToCam.subVectors(cameraPos, this._lookHeadPos);
-      const distXZ = Math.hypot(this._lookToCam.x, this._lookToCam.z);
-      const dist3D = this._lookToCam.length();
-      if (dist3D > 0.22) {
-        const camWorldYaw = Math.atan2(this._lookToCam.x, this._lookToCam.z);
-        let relYaw = camWorldYaw - this.root.rotation.y;
-        while (relYaw > Math.PI) relYaw -= Math.PI * 2;
-        while (relYaw < -Math.PI) relYaw += Math.PI * 2;
+      if (this.workBlend > 0.35) {
+        // Calm monitor/laptop gaze scanning while working at the studio desk
+        const phase = this._eyeClock * 0.42;
+        const scanYaw = Math.sin(phase) * 0.24 + Math.sin(phase * 2.1 + 1.2) * 0.10;
+        const scanPitch = -0.10 + Math.cos(phase * 0.7) * 0.05;
+        targetYaw = scanYaw * 0.72;
+        targetPitch = scanPitch * 0.65;
+        targetEyeYaw = scanYaw * 0.45 + Math.sin(this._eyeClock * 2.6) * 0.015;
+        targetEyePitch = -0.06 + Math.cos(this._eyeClock * 1.8) * 0.012;
+      } else {
+        head.getWorldPosition(this._lookHeadPos);
+        this._lookToCam.subVectors(cameraPos, this._lookHeadPos);
+        const distXZ = Math.hypot(this._lookToCam.x, this._lookToCam.z);
+        const dist3D = this._lookToCam.length();
+        if (dist3D > 0.22) {
+          const camWorldYaw = Math.atan2(this._lookToCam.x, this._lookToCam.z);
+          let relYaw = camWorldYaw - this.root.rotation.y;
+          while (relYaw > Math.PI) relYaw -= Math.PI * 2;
+          while (relYaw < -Math.PI) relYaw += Math.PI * 2;
 
-        const absYaw = Math.abs(relYaw);
-        const frontWeight = 1.0 - this._smoothstep(1.74, 2.53, absYaw);
-        if (frontWeight > 0.001) {
-          const maxYaw = THREE.MathUtils.degToRad(28);
-          const maxPitchUp = THREE.MathUtils.degToRad(30);
-          const maxPitchDown = THREE.MathUtils.degToRad(26);
-          const rawPitch = Math.atan2(this._lookToCam.y, Math.max(distXZ, 0.14));
-          targetYaw = THREE.MathUtils.clamp(relYaw * 0.66, -maxYaw, maxYaw) * frontWeight;
-          targetPitch = THREE.MathUtils.clamp(rawPitch * 0.66, -maxPitchDown, maxPitchUp) * frontWeight;
+          const absYaw = Math.abs(relYaw);
+          const frontWeight = 1.0 - this._smoothstep(1.74, 2.53, absYaw);
+          if (frontWeight > 0.001) {
+            const maxYaw = THREE.MathUtils.degToRad(28);
+            const maxPitchUp = THREE.MathUtils.degToRad(30);
+            const maxPitchDown = THREE.MathUtils.degToRad(26);
+            const rawPitch = Math.atan2(this._lookToCam.y, Math.max(distXZ, 0.14));
+            targetYaw = THREE.MathUtils.clamp(relYaw * 0.66, -maxYaw, maxYaw) * frontWeight;
+            targetPitch = THREE.MathUtils.clamp(rawPitch * 0.66, -maxPitchDown, maxPitchUp) * frontWeight;
 
-          // Eyes actively track remaining angle straight into the camera lens (with subtle micro-saccades)
-          const sacX = Math.sin(this._eyeClock * 1.9) * 0.005 + Math.sin(this._eyeClock * 5.3) * 0.003;
-          const sacY = Math.cos(this._eyeClock * 2.3) * 0.004;
-          targetEyeYaw = THREE.MathUtils.clamp((relYaw - this._lookYaw) * 0.85 + sacX, -0.35, 0.35) * frontWeight;
-          targetEyePitch = THREE.MathUtils.clamp((rawPitch - this._lookPitch) * 0.85 + sacY, -0.22, 0.22) * frontWeight;
+            // Eyes actively track remaining angle straight into the camera lens (with subtle micro-saccades)
+            const sacX = Math.sin(this._eyeClock * 1.9) * 0.005 + Math.sin(this._eyeClock * 5.3) * 0.003;
+            const sacY = Math.cos(this._eyeClock * 2.3) * 0.004;
+            targetEyeYaw = THREE.MathUtils.clamp((relYaw - this._lookYaw) * 0.85 + sacX, -0.35, 0.35) * frontWeight;
+            targetEyePitch = THREE.MathUtils.clamp((rawPitch - this._lookPitch) * 0.85 + sacY, -0.22, 0.22) * frontWeight;
+          }
         }
       }
     }
@@ -1605,9 +1650,267 @@ export class AvatarManager {
     }
   }
 
+  _initWorkHeadphones() {
+    const head = this._findMasterBone('mixamorig:Head');
+    if (!head || this.workHeadphonesGroup) return;
+
+    const grp = new THREE.Group();
+    grp.name = 'WorkHeadphonesProp';
+    grp.visible = false;
+
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0x1b1e25,
+      roughness: 0.34,
+      metalness: 0.56,
+      envMapIntensity: 0.72,
+    });
+    const accentMat = new THREE.MeshStandardMaterial({
+      color: 0xaab4c2,
+      roughness: 0.24,
+      metalness: 0.90,
+      envMapIntensity: 0.92,
+    });
+
+    // Over-ear headband slightly lifted/wide to clear hair cleanly
+    const band = new THREE.Mesh(
+      new THREE.TorusGeometry(0.114, 0.011, 8, 22, Math.PI * 1.06),
+      bodyMat,
+    );
+    band.rotation.z = -0.095;
+    band.position.set(0, 0.096, -0.004);
+
+    const cupGeo = new THREE.CylinderGeometry(0.044, 0.044, 0.032, 14);
+    cupGeo.rotateZ(Math.PI / 2);
+    const cupL = new THREE.Mesh(cupGeo, bodyMat);
+    cupL.position.set(0.106, 0.056, -0.004);
+    const cupR = new THREE.Mesh(cupGeo, bodyMat);
+    cupR.position.set(-0.106, 0.056, -0.004);
+
+    const ringGeo = new THREE.TorusGeometry(0.033, 0.003, 6, 16);
+    ringGeo.rotateY(Math.PI / 2);
+    const ringL = new THREE.Mesh(ringGeo, accentMat);
+    ringL.position.set(0.123, 0.056, -0.004);
+    const ringR = new THREE.Mesh(ringGeo, accentMat);
+    ringR.position.set(-0.123, 0.056, -0.004);
+
+    grp.add(band, cupL, cupR, ringL, ringR);
+    head.add(grp);
+    this.workHeadphonesGroup = grp;
+  }
+
+  setWorking(working, cfg = null) {
+    const next = Boolean(working);
+    if (next && !this.isWorking) {
+      this.cancelDrinking();
+      this.isSleeping = false;
+      this.workStartYaw = this.root.rotation.y;
+    }
+    this.isWorking = next;
+    if (cfg) {
+      if (cfg.seatPos) this.workSeatPos.copy(cfg.seatPos);
+      if (cfg.standPos) this.workStandPos.copy(cfg.standPos);
+      if (typeof cfg.yaw === 'number') this.workTargetYaw = cfg.yaw;
+      if (cfg.keyboardWorld) this.workKeyboardWorld.copy(cfg.keyboardWorld);
+      if (cfg.mouseWorld) this.workMouseWorld.copy(cfg.mouseWorld);
+    }
+    if (!next) {
+      this.workMouseOffset.x = 0;
+      this.workMouseOffset.z = 0;
+    }
+  }
+
+  _solveTwoBoneIK(upperBone, lowerBone, endBone, targetWorld, poleWorld, blend) {
+    if (!upperBone || !lowerBone || !endBone || blend <= 0.002) return;
+    upperBone.getWorldPosition(this._wkP0);
+    lowerBone.getWorldPosition(this._wkP1);
+    endBone.getWorldPosition(this._wkP2);
+
+    const L1 = this._wkP0.distanceTo(this._wkP1);
+    const L2 = this._wkP1.distanceTo(this._wkP2);
+    if (L1 < 1e-4 || L2 < 1e-4) return;
+
+    this._wkToTgt.subVectors(targetWorld, this._wkP0);
+    const rawD = this._wkToTgt.length();
+    const minD = Math.max(0.06, Math.abs(L1 - L2) + 0.02);
+    const maxD = Math.max(minD + 0.02, L1 + L2 - 0.015);
+    const d = THREE.MathUtils.clamp(rawD, minD, maxD);
+    this._wkToTgtN.copy(this._wkToTgt).multiplyScalar(1 / Math.max(rawD, 1e-5));
+
+    const cosA = THREE.MathUtils.clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+    const along = L1 * cosA;
+    const h = Math.sqrt(Math.max(0, L1 * L1 - along * along));
+
+    this._wkPerp.copy(poleWorld).addScaledVector(this._wkToTgtN, -poleWorld.dot(this._wkToTgtN));
+    if (this._wkPerp.lengthSq() < 1e-5) {
+      this._wkPerp.set(0, 0, 1);
+    } else {
+      this._wkPerp.normalize();
+    }
+
+    this._wkMidIk.copy(this._wkP0)
+      .addScaledVector(this._wkToTgtN, along)
+      .addScaledVector(this._wkPerp, h);
+
+    this._wkCurDir.subVectors(this._wkP1, this._wkP0).normalize();
+    this._wkDesDir.subVectors(this._wkMidIk, this._wkP0).normalize();
+    this._aimBoneWorld(upperBone, this._wkCurDir, this._wkDesDir, blend);
+
+    lowerBone.getWorldPosition(this._wkP1);
+    endBone.getWorldPosition(this._wkP2);
+    this._wkCurDir.subVectors(this._wkP2, this._wkP1).normalize();
+    this._wkDesDir.subVectors(targetWorld, this._wkP1).normalize();
+    this._aimBoneWorld(lowerBone, this._wkCurDir, this._wkDesDir, blend);
+  }
+
+  /**
+   * Procedural seated studio working animation (zero-alloc 2-bone IK):
+   * - Sits neatly on ergonomic grey office chair facing -Z desk
+   * - Left hand types / hits editing shortcuts on wireless RGB keyboard
+   * - Right hand alternates between wireless mouse (updating workMouseOffset) and keyboard
+   * - Wears wireless over-ear headphones once blended in
+   */
+  applyWorkPose(dt, elapsed) {
+    const safeDt = Math.min(dt, 0.05);
+    const target = this.isWorking ? 1.0 : 0.0;
+    const diff = target - this.workBlend;
+    if (Math.abs(diff) > 0.001) {
+      this.workBlend += diff * (1 - Math.exp(-4.2 * safeDt));
+      if (Math.abs(target - this.workBlend) <= 0.002) this.workBlend = target;
+    }
+
+    const w = this.workBlend;
+    if (w <= 0.001) {
+      if (this.workHeadphonesGroup?.visible) this.workHeadphonesGroup.visible = false;
+      this.workMouseOffset.x = 0;
+      this.workMouseOffset.z = 0;
+      return;
+    }
+
+    const e = w * w * (3 - 2 * w);
+    if (this.workHeadphonesGroup) {
+      this.workHeadphonesGroup.visible = e > 0.45;
+    }
+
+    // Smooth shortest-angle yaw rotation toward desk (-Z / Math.PI)
+    let yawDiff = this.workTargetYaw - this.workStartYaw;
+    while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+    while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+    this.root.rotation.x = 0;
+    this.root.rotation.z = 0;
+    this.root.rotation.y = this.workStartYaw + yawDiff * e;
+
+    // Position pelvis cleanly onto the chair seat cushion (y=0.46m -> root.y ~ -0.39)
+    this.root.position.x = THREE.MathUtils.lerp(this.workStandPos.x, this.workSeatPos.x, e);
+    this.root.position.z = THREE.MathUtils.lerp(this.workStandPos.z, this.workSeatPos.z, e);
+    const seatRootY = -0.39 + this.currentHeightBoost * 0.25;
+    this.root.position.y = THREE.MathUtils.lerp(this.currentHeightBoost, seatRootY, e);
+
+    // Subtle relaxed forward posture & breathing in spine
+    const breath = Math.sin(elapsed * 1.48) * 0.012;
+    const addSpinePitch = (name, rad) => {
+      const b = this._findMasterBone(name);
+      if (!b) return;
+      this._wkETmp.set(rad, 0, 0, 'XYZ');
+      this._wkQTmp.setFromEuler(this._wkETmp);
+      this._wkQBlend.copy(this._qId).slerp(this._wkQTmp, e);
+      b.quaternion.multiply(this._wkQBlend);
+    };
+    addSpinePitch('mixamorig:Spine', 0.07 + breath);
+    addSpinePitch('mixamorig:Spine1', 0.05 - breath * 0.5);
+    addSpinePitch('mixamorig:Spine2', 0.03);
+
+    this.root.updateMatrixWorld(true);
+
+    // Basis vectors in avatar local space
+    const qRoot = this.root.quaternion;
+    this._wkRight.set(-1, 0, 0).applyQuaternion(qRoot).normalize();
+    this._wkUp.set(0, 1, 0).applyQuaternion(qRoot).normalize();
+    this._wkFwd.set(0, 0, 1).applyQuaternion(qRoot).normalize();
+
+    // Seated legs via 2-bone IK (knees forward under desk, feet flat on floor)
+    const footY = 0.068 + this.currentHeightBoost;
+    const lUpLeg = this._findMasterBone('mixamorig:LeftUpLeg');
+    const lLeg = this._findMasterBone('mixamorig:LeftLeg');
+    const lFoot = this._findMasterBone('mixamorig:LeftFoot');
+    const rUpLeg = this._findMasterBone('mixamorig:RightUpLeg');
+    const rLeg = this._findMasterBone('mixamorig:RightLeg');
+    const rFoot = this._findMasterBone('mixamorig:RightFoot');
+
+    // Avatar Left is -_wkRight (since _wkRight points avatar Right = -local X)
+    this._wkTgt.set(this.workSeatPos.x, footY, this.workSeatPos.z)
+      .addScaledVector(this._wkFwd, 0.37)
+      .addScaledVector(this._wkRight, -0.13);
+    this._wkPole.copy(this._wkFwd).addScaledVector(this._wkUp, 0.22).addScaledVector(this._wkRight, -0.10).normalize();
+    this._solveTwoBoneIK(lUpLeg, lLeg, lFoot, this._wkTgt, this._wkPole, e);
+
+    this._wkTgt.set(this.workSeatPos.x, footY, this.workSeatPos.z)
+      .addScaledVector(this._wkFwd, 0.37)
+      .addScaledVector(this._wkRight, 0.13);
+    this._wkPole.copy(this._wkFwd).addScaledVector(this._wkUp, 0.22).addScaledVector(this._wkRight, 0.10).normalize();
+    this._solveTwoBoneIK(rUpLeg, rLeg, rFoot, this._wkTgt, this._wkPole, e);
+
+    // Arms working on wireless RGB keyboard & wireless mouse
+    const lArm = this._findMasterBone('mixamorig:LeftArm');
+    const lFore = this._findMasterBone('mixamorig:LeftForeArm');
+    const lHand = this._findMasterBone('mixamorig:LeftHand');
+    const rArm = this._findMasterBone('mixamorig:RightArm');
+    const rFore = this._findMasterBone('mixamorig:RightForeArm');
+    const rHand = this._findMasterBone('mixamorig:RightHand');
+
+    // Left hand: subtle editing shortcut/typing cadence on keyboard
+    this._wkTgt.copy(this.workKeyboardWorld);
+    this._wkTgt.x += Math.sin(elapsed * 2.4) * 0.028 - 0.04;
+    this._wkTgt.y += Math.abs(Math.sin(elapsed * 7.8)) * 0.011 + 0.028;
+    this._wkTgt.z += Math.cos(elapsed * 1.9) * 0.014;
+    this._wkPole.set(0, 0, 0)
+      .addScaledVector(this._wkRight, -0.44)
+      .addScaledVector(this._wkUp, -0.80)
+      .addScaledVector(this._wkFwd, -0.36)
+      .normalize();
+    this._solveTwoBoneIK(lArm, lFore, lHand, this._wkTgt, this._wkPole, e);
+    // Rotate left hand palm downward over keycaps instead of side-edge chop
+    if (lHand) {
+      this._wkETmp.set(0.0, 0.0, 0.92 * e, 'XYZ');
+      this._wkQTmp.setFromEuler(this._wkETmp);
+      lHand.quaternion.multiply(this._wkQTmp);
+    }
+
+    // Right hand: 72% gliding wireless mouse, 28% typing on right side of keyboard
+    const cycle = (elapsed % 11.0) / 11.0;
+    const onMouse = cycle < 0.72;
+    if (onMouse) {
+      const mx = Math.sin(elapsed * 1.8) * 0.032 + Math.cos(elapsed * 3.1) * 0.011;
+      const mz = Math.cos(elapsed * 1.5) * 0.020;
+      this.workMouseOffset.x = mx * e;
+      this.workMouseOffset.z = mz * e;
+      this._wkTgt.copy(this.workMouseWorld);
+      this._wkTgt.x += mx;
+      this._wkTgt.y += 0.028;
+      this._wkTgt.z += mz;
+    } else {
+      this.workMouseOffset.x *= 0.90;
+      this.workMouseOffset.z *= 0.90;
+      this._wkTgt.copy(this.workKeyboardWorld);
+      this._wkTgt.x += 0.08 + Math.cos(elapsed * 3.1) * 0.024;
+      this._wkTgt.y += Math.abs(Math.sin(elapsed * 8.4 + 1.1)) * 0.012 + 0.028;
+      this._wkTgt.z += Math.sin(elapsed * 2.2) * 0.012;
+    }
+    this._wkPole.set(0, 0, 0)
+      .addScaledVector(this._wkRight, 0.44)
+      .addScaledVector(this._wkUp, -0.80)
+      .addScaledVector(this._wkFwd, -0.36)
+      .normalize();
+    this._solveTwoBoneIK(rArm, rFore, rHand, this._wkTgt, this._wkPole, e);
+    if (rHand) {
+      this._wkETmp.set(0.0, 0.0, -0.62 * e, 'XYZ');
+      this._wkQTmp.setFromEuler(this._wkETmp);
+      rHand.quaternion.multiply(this._wkQTmp);
+    }
+  }
+
   update(dt) {
     // Smoothly lift avatar root Y for equipped footwear sole height (barefoot/socks = 0)
-    // Skip when sleeping or blending into/out of bed so sleepPose controls Y cleanly
+    // Skip when sleeping or working so sleep/work poses control root Y cleanly
     const hDiff = this.targetHeightBoost - this.currentHeightBoost;
     if (Math.abs(hDiff) > 0.0002) {
       const hAlpha = 1 - Math.exp(-10.0 * Math.min(dt, 0.05));
@@ -1615,7 +1918,7 @@ export class AvatarManager {
       if (Math.abs(this.targetHeightBoost - this.currentHeightBoost) <= 0.0003) {
         this.currentHeightBoost = this.targetHeightBoost;
       }
-      if (this.sleepBlend <= 0.001 && !this.isSleeping) {
+      if (this.sleepBlend <= 0.001 && !this.isSleeping && this.workBlend <= 0.001 && !this.isWorking) {
         this.root.position.y = this.currentHeightBoost;
       }
     }

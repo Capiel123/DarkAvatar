@@ -45,6 +45,7 @@
           <div class="scene-menu" id="scene-menu" role="menu" hidden>
             <button type="button" role="menuitem" class="scene-opt is-active" data-env="closet">Dark</button>
             <button type="button" role="menuitem" class="scene-opt" data-env="bedroom">Quarto</button>
+            <button type="button" role="menuitem" class="scene-opt" data-env="office">Escritório</button>
             <button type="button" role="menuitem" class="scene-opt" data-env="acervo">Acervo</button>
           </div>
         </div>
@@ -244,49 +245,73 @@
       </button>
     </div>
 
-    <!-- Bedroom Life Needs HUD (visible in Quarto mode — ultra clean mobile layout) -->
-    <section id="life-hud" class="life-hud" hidden aria-label="Status e ações do quarto">
-      <button type="button" id="life-climate-btn" class="life-climate-strip" title="Sincronizar clima e horário reais"><span class="climate-dot"></span><span id="life-climate-text">Sincronizando horário...</span></button>
-      <div class="life-stats">
-        <div class="life-stat">
-          <div class="life-stat-head"><span>Fome</span><span id="life-hunger-val">76%</span></div>
-          <div class="life-bar"><div id="life-hunger-bar" class="life-bar-fill" style="width:76%"></div></div>
-        </div>
-        <div class="life-stat">
-          <div class="life-stat-head"><span>Água</span><span id="life-hydration-val">68%</span></div>
-          <div class="life-bar"><div id="life-hydration-bar" class="life-bar-fill is-water" style="width:68%"></div></div>
-        </div>
-        <div class="life-stat">
-          <div class="life-stat-head"><span>Energia</span><span id="life-energy-val">82%</span></div>
-          <div class="life-bar"><div id="life-energy-bar" class="life-bar-fill" style="width:82%"></div></div>
-        </div>
-        <div class="life-stat">
-          <div class="life-stat-head"><span>Humor</span><span id="life-mood-val">80%</span></div>
-          <div class="life-bar"><div id="life-mood-bar" class="life-bar-fill" style="width:80%"></div></div>
-        </div>
+    <!-- House Life Needs HUD (visible in Quarto & Escritório — collapsible on mobile & desktop) -->
+    <section id="life-hud" class="life-hud" hidden aria-label="Status e ações da casa">
+      <div class="life-hud-head">
+        <span id="life-money-pill" class="life-money-pill" title="Saldo acumulado">R$ 0</span>
+        <span id="life-mini-status" class="life-mini-status"></span>
+        <button type="button" id="life-hud-toggle" class="life-hud-toggle" aria-expanded="true" title="Recolher ou expandir ações">Ações ▴</button>
       </div>
+      <div id="life-hud-body" class="life-hud-body">
+        <button type="button" id="life-climate-btn" class="life-climate-strip" title="Sincronizar clima e horário reais"><span class="climate-dot"></span><span id="life-climate-text">Sincronizando horário...</span></button>
+        <div class="life-stats">
+          <div class="life-stat">
+            <div class="life-stat-head"><span>Fome</span><span id="life-hunger-val">76%</span></div>
+            <div class="life-bar"><div id="life-hunger-bar" class="life-bar-fill" style="width:76%"></div></div>
+          </div>
+          <div class="life-stat">
+            <div class="life-stat-head"><span>Água</span><span id="life-hydration-val">68%</span></div>
+            <div class="life-bar"><div id="life-hydration-bar" class="life-bar-fill is-water" style="width:68%"></div></div>
+          </div>
+          <div class="life-stat">
+            <div class="life-stat-head"><span>Energia</span><span id="life-energy-val">82%</span></div>
+            <div class="life-bar"><div id="life-energy-bar" class="life-bar-fill" style="width:82%"></div></div>
+          </div>
+          <div class="life-stat">
+            <div class="life-stat-head"><span>Humor</span><span id="life-mood-val">80%</span></div>
+            <div class="life-bar"><div id="life-mood-bar" class="life-bar-fill" style="width:80%"></div></div>
+          </div>
+          <div class="life-stat" id="life-motivation-stat">
+            <div class="life-stat-head"><span title="Motivação">Motiv.</span><span id="life-motivation-val">68%</span></div>
+            <div class="life-bar"><div id="life-motivation-bar" class="life-bar-fill is-motivation" style="width:68%"></div></div>
+          </div>
+        </div>
 
-      <div class="life-actions">
-        <button type="button" id="life-feed-btn" class="life-btn">Comer</button>
-        <button type="button" id="life-drink-btn" class="life-btn is-drink">Beber</button>
-        <button type="button" id="life-sleep-btn" class="life-btn">Dormir</button>
-        <button type="button" id="life-talk-btn" class="life-btn">Falar</button>
-      </div>
+        <div class="life-actions">
+          <button type="button" id="life-work-btn" class="life-btn is-work" hidden>Trabalhar</button>
+          <button type="button" id="life-feed-btn" class="life-btn">Comer</button>
+          <button type="button" id="life-drink-btn" class="life-btn is-drink">Beber</button>
+          <button type="button" id="life-sleep-btn" class="life-btn">Dormir</button>
+          <button type="button" id="life-curtain-btn" class="life-btn is-subtle" hidden>Cortina</button>
+          <button type="button" id="life-ac-btn" class="life-btn is-subtle" hidden>Ar 20°</button>
+          <button type="button" id="life-talk-btn" class="life-btn">Falar</button>
+        </div>
 
-      <div id="life-food-popover" class="life-food-popover" hidden>
-        <button type="button" class="life-food-opt" data-meal="ramen">Ramen</button>
-        <button type="button" class="life-food-opt" data-meal="lanche">Lanche</button>
-        <button type="button" class="life-food-opt" data-meal="cafe">Café</button>
-      </div>
+        <div id="life-food-popover" class="life-food-popover" hidden>
+          <button type="button" class="life-food-opt" data-meal="ramen">Ramen</button>
+          <button type="button" class="life-food-opt" data-meal="lanche">Lanche</button>
+          <button type="button" class="life-food-opt" data-meal="cafe">Café</button>
+        </div>
 
-      <div id="life-drink-popover" class="life-food-popover life-drink-popover" hidden>
-        <button type="button" class="life-food-opt is-drink" data-drink="agua">Água</button>
-        <button type="button" class="life-food-opt is-drink" data-drink="agua_gas">Com gás</button>
-        <button type="button" class="life-food-opt is-drink" data-drink="cafe_gelado">Café gelado</button>
-        <button type="button" class="life-food-opt is-drink" data-drink="cha_mate">Mate</button>
-        <button type="button" class="life-food-opt is-drink" data-drink="energetico">Energético</button>
+        <div id="life-drink-popover" class="life-food-popover life-drink-popover" hidden>
+          <button type="button" class="life-food-opt is-drink" data-drink="agua">Água</button>
+          <button type="button" class="life-food-opt is-drink" data-drink="agua_gas">Com gás</button>
+          <button type="button" class="life-food-opt is-drink" data-drink="cafe_gelado">Café gelado</button>
+          <button type="button" class="life-food-opt is-drink" data-drink="cha_mate">Mate</button>
+          <button type="button" class="life-food-opt is-drink" data-drink="energetico">Energético</button>
+        </div>
       </div>
     </section>
+
+    <!-- Contextual Office Desk Action Prompt -->
+    <div id="office-desk-prompt" class="office-desk-prompt" hidden role="dialog" aria-label="Ações da mesa de trabalho">
+      <button type="button" id="desk-prompt-work-btn" class="desk-prompt-btn is-primary">Trabalhar no Estúdio</button>
+      <button type="button" id="desk-prompt-curtain-btn" class="desk-prompt-btn">Cortina</button>
+      <button type="button" id="desk-prompt-close-btn" class="desk-prompt-close" aria-label="Fechar">×</button>
+    </div>
+
+    <!-- Subtle Floating Work Dopamine Toast -->
+    <div id="work-reward-toast" class="work-reward-toast" hidden role="status" aria-live="polite"></div>
 
     <!-- Minimal reactive Avatar Dialogue Box (works in both Provador & Quarto) -->
     <div id="avatar-dialog" class="avatar-dialog" hidden role="status" aria-live="polite">

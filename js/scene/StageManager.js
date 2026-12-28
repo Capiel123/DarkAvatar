@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AcervoScene } from './AcervoScene.js';
 import { BedroomScene } from './BedroomScene.js';
+import { OfficeScene } from './OfficeScene.js';
 import { PBRMaterialLibrary } from './PBRMaterialLibrary.js';
 import { PostProcessPipeline } from './PostProcessPipeline.js';
 
@@ -55,6 +56,10 @@ export class StageManager {
     // V4.0 Acervo (boutique Rick Owens com janela real e claraboia arquitetônica)
     this.acervo = new AcervoScene(this.renderer, null, this.pbrLib);
     this.scene.add(this.acervo.group);
+
+    // V7.0 Escritório Nórdico Dark (2m + L desk, aquarium RGB PC, dual monitors, blackout curtain, AC)
+    this.office = new OfficeScene(this.renderer, this.pbrLib);
+    this.scene.add(this.office.group);
 
     // Lightweight WebGL2 post-processing (Bloom 1/4 res + FXAA + Smart Face DoF + High-only Mini-SSAO + ACES)
     this.post = new PostProcessPipeline(this.renderer);
@@ -593,12 +598,87 @@ export class StageManager {
     this.bedroom.setSleepDimming(sleep);
   }
 
+  _applyOfficeAtmosphere() {
+    if (this.environmentMode !== 'office') return;
+    const isNight = this.timeOfDay === 'night';
+    const isDay = this.timeOfDay === 'day';
+    const closed = Boolean(this.office.curtainClosed);
+    const cloudy = Boolean(this.isCloudy || this.office.rainEnabled);
+    const openMul = closed ? 0.42 : 1.0;
+
+    if (isNight) {
+      this.scene.background.setHex(0x090b12);
+      this.scene.fog.color.setHex(0x0b0e16);
+      this.scene.fog.density = 0.022;
+      this.scene.environmentIntensity = (cloudy ? 0.62 : 0.72) * (closed ? 0.78 : 1.0);
+      if (this.hemiLight) {
+        this.hemiLight.color.setHex(0x7c97c4);
+        this.hemiLight.groundColor.setHex(0x1b1a22);
+        this.hemiLight.intensity = (closed ? 0.34 : 0.56) * (cloudy ? 0.9 : 1.0);
+      }
+      if (this.keyLight) {
+        this.keyLight.color.setHex(0xa6c4ee);
+        this.keyLight.intensity = (cloudy ? 1.25 : 1.48) * openMul;
+      }
+      this.renderer.toneMappingExposure = closed ? 0.98 : 1.04;
+    } else if (isDay) {
+      this.scene.background.setHex(closed ? 0x12151c : 0x263140);
+      this.scene.fog.color.setHex(closed ? 0x12151c : 0x263140);
+      this.scene.fog.density = closed ? 0.020 : 0.012;
+      this.scene.environmentIntensity = closed ? 0.66 : (cloudy ? 1.06 : 1.26);
+      if (this.hemiLight) {
+        this.hemiLight.color.setHex(closed ? 0x9aa8bf : 0xeef5ff);
+        this.hemiLight.groundColor.setHex(0x463d34);
+        this.hemiLight.intensity = closed ? 0.42 : (cloudy ? 0.88 : 1.08);
+      }
+      if (this.keyLight) {
+        this.keyLight.color.setHex(closed ? 0xbfd0ea : 0xfafcff);
+        this.keyLight.intensity = (cloudy ? 2.30 : 2.85) * openMul;
+      }
+      this.renderer.toneMappingExposure = closed ? 1.02 : 1.16;
+    } else {
+      this.scene.background.setHex(closed ? 0x10131a : 0x1a1e28);
+      this.scene.fog.color.setHex(closed ? 0x10131a : 0x1a1e28);
+      this.scene.fog.density = 0.016;
+      this.scene.environmentIntensity = closed ? 0.64 : (cloudy ? 0.94 : 1.08);
+      if (this.hemiLight) {
+        this.hemiLight.color.setHex(closed ? 0xa2b0c8 : 0xd9d7e6);
+        this.hemiLight.groundColor.setHex(0x3a3028);
+        this.hemiLight.intensity = closed ? 0.40 : (cloudy ? 0.74 : 0.86);
+      }
+      if (this.keyLight) {
+        this.keyLight.color.setHex(closed ? 0xc2d2eb : 0xffe4c4);
+        this.keyLight.intensity = (cloudy ? 2.0 : 2.38) * openMul;
+      }
+      this.renderer.toneMappingExposure = closed ? 1.00 : 1.12;
+    }
+
+    if (this.rimLight) {
+      this.rimLight.color.setHex(closed ? 0x92bcff : 0xdbe8ff);
+      this.rimLight.intensity = closed ? 0.65 : 0.48;
+      this.rimLight.position.set(1.8, 2.2, 2.4);
+      this.rimLight.target.position.set(-0.2, 0.95, -1.0);
+      this.rimLight.target.updateMatrixWorld();
+    }
+
+    this.office.setTimeOfDay(this.timeOfDay);
+    this.office.setCloudyFactor(Boolean(this.isCloudy));
+  }
+
+  setOfficeCurtain(closed, instant = false) {
+    const res = this.office.setCurtainClosed(closed, instant);
+    if (this.environmentMode === 'office') this._applyOfficeAtmosphere();
+    return res;
+  }
+
   setBedroomTimeOfDay(mode) {
     this.timeOfDay = mode === 'night' ? 'night' : mode === 'day' ? 'day' : 'dusk';
+    this.bedroom.setTimeOfDay(this.timeOfDay);
+    this.office.setTimeOfDay(this.timeOfDay);
     if (this.environmentMode === 'bedroom') {
       this._applyBedroomAtmosphere();
-    } else {
-      this.bedroom.setTimeOfDay(this.timeOfDay);
+    } else if (this.environmentMode === 'office') {
+      this._applyOfficeAtmosphere();
     }
   }
 
@@ -606,19 +686,41 @@ export class StageManager {
     this.isCloudy = Boolean(isCloudy);
     this.bedroom.setRainEnabled(Boolean(isRaining));
     this.bedroom.setCloudyFactor(this.isCloudy);
+    this.office.setRainEnabled(Boolean(isRaining));
+    this.office.setCloudyFactor(this.isCloudy);
     if (this.environmentMode === 'bedroom') {
       this._applyBedroomAtmosphere();
+    } else if (this.environmentMode === 'office') {
+      this._applyOfficeAtmosphere();
     }
   }
 
   setEnvironment(env, isSleeping = false) {
-    this.environmentMode = env === 'bedroom' ? 'bedroom' : env === 'acervo' ? 'acervo' : 'closet';
+    this.environmentMode = env === 'bedroom' ? 'bedroom' : env === 'acervo' ? 'acervo' : env === 'office' ? 'office' : 'closet';
     this.isSleeping = Boolean(isSleeping);
     const inRoom = this.environmentMode === 'bedroom';
+    const inOffice = this.environmentMode === 'office';
 
     this.stageGroup.visible = this.environmentMode === 'closet';
     this.bedroom.group.visible = inRoom;
     this.acervo.group.visible = this.environmentMode === 'acervo';
+    this.office.group.visible = inOffice;
+
+    if (inOffice) {
+      this.scene.environment = this.office.envRT.texture;
+      if (this.keyLight) {
+        this.keyLight.position.set(0.85, 3.25, -2.35);
+        this.keyLight.target.position.set(-0.15, 0.85, -0.85);
+        const sc = this.keyLight.shadow.camera;
+        sc.near = 0.5; sc.far = 11.0; sc.left = -3.4; sc.right = 3.4; sc.top = 2.8; sc.bottom = -2.8;
+        this.keyLight.shadow.bias = -0.0004;
+        this.keyLight.shadow.normalBias = 0.015;
+        sc.updateProjectionMatrix();
+        this.keyLight.target.updateMatrixWorld();
+      }
+      this._applyOfficeAtmosphere();
+      return;
+    }
 
     if (this.environmentMode === 'acervo') {
       this.scene.environment = this.acervo.envRT.texture;
@@ -696,7 +798,8 @@ export class StageManager {
   }
 
   getInteractableMeshes() {
-    if (this.environmentMode === 'bedroom') return this.bedroom.interactables;
+    if (this.environmentMode === 'bedroom') return this.bedroom.getVisibleInteractables ? this.bedroom.getVisibleInteractables() : this.bedroom.interactables;
+    if (this.environmentMode === 'office') return this.office.getVisibleInteractables();
     if (this.environmentMode === 'acervo') return this.acervo.getVisibleInteractables();
     return this.darkInteractables || [];
   }
@@ -714,6 +817,8 @@ export class StageManager {
     }
     if (this.environmentMode === 'bedroom') {
       this.bedroom.update(elapsed, dt, camera);
+    } else if (this.environmentMode === 'office') {
+      this.office.update(elapsed, dt, camera);
     } else if (this.environmentMode === 'acervo') {
       this.acervo.update(elapsed, dt, camera);
     }
@@ -751,6 +856,7 @@ export class StageManager {
     this.pbrLib?.dispose();
     this.bedroom?.dispose();
     this.acervo?.dispose();
+    this.office?.dispose();
     this.renderer.dispose();
   }
 }

@@ -212,9 +212,12 @@ async function boot() {
 
   let currentEnv = 'closet';
 
+  let stopWorking = () => {};
   const life = new AvatarLifeManager({
     onChange: (snap) => ui?.updateLifeStats(snap),
     onDialog: (text, moodTag, ttlMs) => ui?.showDialog(text, moodTag, ttlMs),
+    onWorkEvent: (evt) => ui?.showWorkRewardToast?.(evt),
+    onWorkStoppedByExhaustion: () => stopWorking('exhausted'),
   });
 
   const getOutfitSummary = () => ({
@@ -232,7 +235,7 @@ async function boot() {
   };
 
   const startKnockSequence = () => {
-    if (!animMgr || avatar.isSleeping || !animMgr.actions?.has('knock')) return;
+    if (!animMgr || avatar.isSleeping || avatar.isWorking || !animMgr.actions?.has('knock')) return;
     walkTarget = null;
     walkInPlace = false;
     walkMoveBlend = 0;
@@ -271,10 +274,98 @@ async function boot() {
     life.syncOutfitState(getOutfitSummary(), true);
   };
 
+  const syncOfficeDevicesUI = () => {
+    if (!stage.office) return;
+    ui?.setOfficeDeviceState?.({
+      curtainClosed: stage.office.curtainClosed,
+      acEnabled: stage.office.acEnabled,
+    });
+  };
+
+  stopWorking = (reason = 'manual') => {
+    const wasWorking = avatar.isWorking || life.state.isWorking;
+    avatar.setWorking(false);
+    stage.office?.setWorkingVisual(false);
+    life.setWorking(false, reason);
+    ui?.hideOfficeDeskPrompt?.();
+    if (wasWorking && currentEnv === 'office') {
+      setAnimState('idle', 'No Escritório');
+    }
+  };
+
+  const startWorking = (instant = false) => {
+    if (life.state.energy <= 12) {
+      life.setWorking(true);
+      return false;
+    }
+    if (currentEnv !== 'office') {
+      applyEnvironment('office');
+    }
+    const off = stage.office;
+    const engage = () => {
+      walkTarget = null;
+      walkArrive = null;
+      walkInPlace = false;
+      walkMoveBlend = 0;
+      stage.hideWalkMarker();
+      cancelKnock();
+      ui?.hideOfficeDeskPrompt?.();
+      const ok = life.setWorking(true);
+      if (!ok) return;
+      avatar.setWorking(true, {
+        seatPos: off.workSeatPos,
+        standPos: off.workStandAnchor,
+        yaw: Math.PI,
+        keyboardWorld: off.workKeyboardWorld,
+        mouseWorld: off.workMouseWorld,
+      });
+      if (instant) {
+        avatar.workBlend = 1.0;
+        avatar.workStartYaw = Math.PI;
+        avatar.root.rotation.set(0, Math.PI, 0);
+        avatar.root.position.set(off.workSeatPos.x, -0.39 + avatar.currentHeightBoost * 0.25, off.workSeatPos.z);
+        if (avatar.workHeadphonesGroup) avatar.workHeadphonesGroup.visible = true;
+      }
+      off.setWorkingVisual(true);
+      setAnimState('idle', 'Trabalhando...');
+      camCtrl.goToPreset('office_desk', instant, new THREE.Vector3(0, 0, 0));
+    };
+
+    const dist = Math.hypot(
+      avatar.root.position.x - off.workStandAnchor.x,
+      avatar.root.position.z - off.workStandAnchor.z,
+    );
+    if (instant || dist < 0.35) {
+      engage();
+    } else {
+      walkTo(off.workStandAnchor.x, off.workStandAnchor.z, engage);
+    }
+    return true;
+  };
+
+  const toggleOfficeCurtain = (forceVal = null, instant = false) => {
+    const next = typeof forceVal === 'boolean' ? forceVal : !stage.office.curtainClosed;
+    stage.setOfficeCurtain(next, instant);
+    life.onCurtainToggled(next);
+    syncOfficeDevicesUI();
+    return next;
+  };
+
+  const toggleOfficeAc = (forceVal = null) => {
+    const next = typeof forceVal === 'boolean' ? forceVal : !stage.office.acEnabled;
+    stage.office.setAcEnabled(next);
+    life.onAcToggled(next);
+    syncOfficeDevicesUI();
+    return next;
+  };
+
   const applyEnvironment = (env) => {
-    const next = env === 'bedroom' || env === 'acervo' ? env : 'closet';
+    const next = env === 'bedroom' || env === 'acervo' || env === 'office' ? env : 'closet';
     const prevEnv = currentEnv;
     currentEnv = next;
+    if (prevEnv === 'office' && next !== 'office' && (avatar.isWorking || life.state.isWorking)) {
+      stopWorking('silent');
+    }
     if (prevEnv === 'bedroom' && next !== 'bedroom' && userOutfitBeforeNpc) {
       restoreUserOutfitIfNpcSwapped().catch(() => {});
     }
@@ -284,13 +375,35 @@ async function boot() {
     walkMoveBlend = 0;
     cancelKnock();
     stage.hideWalkMarker();
+    ui?.hideOfficeDeskPrompt?.();
     resetInactivity();
 
     ui?.setActiveEnvironment(next);
     stage.setEnvironment(next, life.state.isSleeping);
     camCtrl.setEnvironmentBounds(next);
 
-    if (next === 'acervo') {
+    if (next === 'office') {
+      avatar.setSleeping(false);
+      avatar.sleepBlend = 0;
+      avatar.setWorking(false);
+      avatar.workBlend = 0;
+      stage.office.setWorkingVisual(false);
+      const pref = life.state.npcProfile || {};
+      if (typeof pref.curtainClosed === 'boolean') {
+        stage.office.setCurtainClosed(pref.curtainClosed, true);
+        stage._applyOfficeAtmosphere();
+      }
+      if (typeof pref.acEnabled === 'boolean') {
+        stage.office.setAcEnabled(pref.acEnabled, true);
+      }
+      syncOfficeDevicesUI();
+      avatar.root.rotation.set(0, 2.35, 0);
+      avatar.root.position.set(stage.office.spawnPos.x, avatar.currentHeightBoost, stage.office.spawnPos.z);
+      ui?.setActiveCameraPill('room');
+      camCtrl.goToPreset('office', false, new THREE.Vector3(0, 0, 0));
+      setAnimState('idle', 'No Escritório');
+      life.onEnterOffice?.();
+    } else if (next === 'acervo') {
       const a = stage.acervo;
       a.init({ items: config.items || [], getThumb: (id) => ui?.thumbUrls?.get(id) });
       a.buildStatue(avatar.baseGroup);
@@ -481,7 +594,8 @@ async function boot() {
 
   const performDrink = (drinkId = 'agua') => {
     if (life.state.isSleeping || avatar.isSleeping) setSleepState(false);
-    if (currentEnv !== 'bedroom') applyEnvironment('bedroom');
+    if (avatar.isWorking || life.state.isWorking) stopWorking('silent');
+    if (currentEnv !== 'bedroom' && currentEnv !== 'office') applyEnvironment('bedroom');
     walkTarget = null;
     walkArrive = null;
     walkInPlace = false;
@@ -490,9 +604,9 @@ async function boot() {
     stage.hideWalkMarker();
     resetInactivity();
     setAnimState('idle', 'Bebendo...');
-    stage.bedroom?.triggerFridgeOpen(2.8);
+    if (currentEnv === 'bedroom') stage.bedroom?.triggerFridgeOpen(2.8);
     life.drink(drinkId, climate.getSnapshot());
-    avatar.startDrinking(drinkId, () => setAnimState('idle', 'No Quarto'));
+    avatar.startDrinking(drinkId, () => setAnimState('idle', currentEnv === 'office' ? 'No Escritório' : 'No Quarto'));
     ui?.setAnimStatus('Bebendo...');
   };
 
@@ -500,7 +614,12 @@ async function boot() {
     let tx;
     let tz;
     walkArrive = onArrive;
-    if (currentEnv === 'acervo') {
+    if (currentEnv === 'office') {
+      if (avatar.isWorking || life.state.isWorking) stopWorking('silent');
+      const c = stage.office.clampWalkPoint(x, z);
+      tx = c.x;
+      tz = c.z;
+    } else if (currentEnv === 'acervo') {
       const c = stage.acervo.clampWalkPoint(x, z);
       tx = c.x;
       tz = c.z;
@@ -557,7 +676,10 @@ async function boot() {
   };
 
   ui = new UIController(config, {
-    onSelectCamera: (id) => camCtrl.goToPreset(id, false, id === 'room' ? new THREE.Vector3(0, 0, 0) : avatar.root.position),
+    onSelectCamera: (id) => {
+      const targetPreset = id === 'room' && currentEnv === 'office' ? 'office' : id;
+      camCtrl.goToPreset(targetPreset, false, id === 'room' ? new THREE.Vector3(0, 0, 0) : avatar.root.position);
+    },
     onToggleItem: async (id) => {
       const equippedNow = await avatar.toggleItem(id);
       ui.syncEquipped(avatar.equippedIds);
@@ -683,9 +805,20 @@ async function boot() {
     onToggleRain: (enabled) => {
       climate.setMode('manual');
       stage.bedroom.setRainEnabled(enabled);
+      stage.office.setRainEnabled(enabled);
+      if (currentEnv === 'office') stage._applyOfficeAtmosphere();
       ui.setClimateInfo(climate.getSnapshot());
       life.onRainToggled(enabled);
     },
+    onToggleWork: () => {
+      if (avatar.isWorking || life.state.isWorking) {
+        stopWorking('manual');
+      } else {
+        startWorking(false);
+      }
+    },
+    onToggleCurtain: () => toggleOfficeCurtain(),
+    onToggleAc: () => toggleOfficeAc(),
     onDrink: (drinkId) => performDrink(drinkId),
     onSyncClimate: async () => {
       climate.setMode('auto');
@@ -877,6 +1010,28 @@ async function boot() {
           walkTo(d.x, d.z + 0.85, () => { faceToward(d.x, d.z); transitionTo('acervo'); });
           return;
         }
+        if (kind === 'door_office') {
+          const p = stage.bedroom.officeDoorAnchor;
+          walkTo(p.x, p.z, () => { faceToward(-3.1, p.z); transitionTo('office'); });
+          return;
+        }
+        if (kind === 'door_bedroom') {
+          const p = stage.office.bedroomDoorAnchor;
+          walkTo(p.x, p.z, () => { faceToward(-3.1, p.z); transitionTo('bedroom'); });
+          return;
+        }
+        if (kind === 'work_desk') {
+          ui?.showOfficeDeskPrompt?.(avatar.isWorking || life.state.isWorking);
+          return;
+        }
+        if (kind === 'curtain') {
+          toggleOfficeCurtain();
+          return;
+        }
+        if (kind === 'ac') {
+          toggleOfficeAc();
+          return;
+        }
         if (kind === 'door_exit') {
           const p = ACERVO_POSITIONS.exitWalk;
           walkTo(p.x, p.z, () => transitionTo('closet'));
@@ -923,8 +1078,11 @@ async function boot() {
     }
 
     if (raycaster.ray.intersectPlane(floorPlane, hitPoint)) {
+      ui?.hideOfficeDeskPrompt?.();
       const distToSelf = Math.hypot(hitPoint.x - avatar.root.position.x, hitPoint.z - avatar.root.position.z);
-      if (distToSelf > 0.14 && hitPoint.length() <= 4.2 && currentEnv !== 'acervo') {
+      if (distToSelf > 0.14 && currentEnv === 'office') {
+        walkTo(hitPoint.x, hitPoint.z);
+      } else if (distToSelf > 0.14 && hitPoint.length() <= 4.2 && currentEnv !== 'acervo') {
         walkTo(hitPoint.x, hitPoint.z);
       } else if (distToSelf > 0.14 && currentEnv === 'acervo' && hitPoint.x > -4.35 && hitPoint.x < 4.35 && hitPoint.z > -4.25 && hitPoint.z < 4.85) {
         walkTo(hitPoint.x, hitPoint.z);
@@ -991,6 +1149,34 @@ async function boot() {
       applyMock: (m) => { climate.applyMock(m); applyClimate(climate.getSnapshot()); },
     },
     setEnvironment: (env) => applyEnvironment(env),
+    office: {
+      setWorking: (active, instant = true) => (active ? startWorking(instant) : stopWorking('manual')),
+      toggleCurtain: (v = null, instant = false) => toggleOfficeCurtain(v, instant),
+      toggleAc: (v = null) => toggleOfficeAc(v),
+      forceWorkCycle: (forcePayout = true) => life.forceWorkCycleForTest(forcePayout),
+      setLifeHudCollapsed: (v) => ui?.setLifeHudCollapsed?.(v),
+      getState: () => ({
+        curtainClosed: stage.office.curtainClosed,
+        acEnabled: stage.office.acEnabled,
+        isWorking: avatar.isWorking,
+        workBlend: Number(avatar.workBlend.toFixed(3)),
+        money: life.state.money,
+        motivation: life.state.motivation,
+        gigsCompleted: life.state.gigsCompleted,
+      }),
+      getRenderStats: () => {
+        const prevRT = stage.renderer.getRenderTarget();
+        stage.renderer.setRenderTarget(null);
+        stage.renderer.info.reset();
+        stage.renderer.render(stage.scene, camCtrl.camera);
+        const calls = stage.renderer.info.render.calls;
+        const triangles = stage.renderer.info.render.triangles;
+        stage.renderer.setRenderTarget(prevRT);
+        let shadowLights = 0;
+        stage.scene.traverse((o) => { if (o.isLight && o.castShadow) shadowLights++; });
+        return { calls, triangles, shadowLights };
+      },
+    },
     setStageMode: (mode) => {
       ui.stageMode = mode === 'fitting' ? 'fitting' : 'dark';
       ui.setStageModeLabel(ui.stageMode);
@@ -1021,6 +1207,8 @@ async function boot() {
     },
     setRain: (enabled) => {
       stage.bedroom.setRainEnabled(enabled);
+      stage.office.setRainEnabled(enabled);
+      if (currentEnv === 'office') stage._applyOfficeAtmosphere();
       ui.setRainState(enabled);
       life.onRainToggled(enabled);
     },
@@ -1194,8 +1382,12 @@ async function boot() {
 
     animMgr?.update(dt);
     avatar.applyDrinkPose(dt);
+    avatar.applyWorkPose(dt, elapsed);
+    if (currentEnv === 'office' && avatar.workBlend > 0.35) {
+      stage.office?.setMouseOffset(avatar.workMouseOffset.x, avatar.workMouseOffset.z);
+    }
     avatar.updateHeadLookAt(dt, camCtrl.camera.position, knockPhase === 'none' && !avatar.isSleeping && avatar.drinkBlend < 0.05);
-    if (avatar.hairOptionId === 'longo' || avatar.hairOptionId === 'preso_rabo') {
+    if (avatar.hairOptionId === 'longo' || avatar.hairOptionId === 'preso_rabo' || avatar.workBlend > 0.01) {
       avatar.root.updateMatrixWorld(true);
     }
     avatar.updateHairDynamics(dt, yawVel, accelLocalX, accelLocalZ, isWalking);

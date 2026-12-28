@@ -2011,3 +2011,200 @@ body.has-webgl-post .vignette { opacity: 0.14; }
   .apply-outfit-pill { font-size: 10px; padding: 4px 8px; }
   .hair-variant-pill { font-size: 10.5px; padding: 5px 6px; }
 }
+
+/* === DarkAvatar V7.0: Escritório Nórdico Dark, HUD Recolhível, Prompt da Mesa & Dopamina === */
+body.is-office .walk-hint,
+body.is-office #recenter-btn {
+  display: none !important;
+}
+
+.life-hud-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.life-money-pill {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #b7f5cf;
+  background: rgba(34, 118, 76, 0.24);
+  border: 1px solid rgba(114, 224, 162, 0.34);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.life-mini-status {
+  font-size: 10px;
+  color: rgba(232, 226, 214, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.life-hud-toggle {
+  margin-left: auto;
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(242, 244, 248, 0.88);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.life-hud-toggle:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.life-hud-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.life-hud.is-collapsed {
+  width: auto;
+  right: auto;
+  padding: 5px 9px;
+  gap: 0;
+}
+.life-hud.is-collapsed .life-hud-body {
+  display: none;
+}
+
+.life-bar-fill.is-motivation {
+  background: linear-gradient(90deg, #6475e0, #a78bfa);
+}
+.life-btn.is-work {
+  border-color: rgba(124, 178, 255, 0.36);
+  background: rgba(74, 128, 218, 0.16);
+  color: #eaf2ff;
+}
+.life-btn.is-work.is-active {
+  border-color: rgba(98, 218, 255, 0.68);
+  background: rgba(58, 152, 218, 0.30);
+  box-shadow: 0 0 12px rgba(74, 186, 255, 0.22);
+}
+
+.office-desk-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  background: rgba(12, 14, 20, 0.88);
+  border: 1px solid rgba(130, 182, 255, 0.30);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+.office-desk-prompt[hidden] { display: none; }
+.desk-prompt-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #eef3fa;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.desk-prompt-btn.is-primary {
+  background: rgba(68, 138, 232, 0.28);
+  border-color: rgba(114, 184, 255, 0.55);
+  color: #fff;
+}
+.desk-prompt-close {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: rgba(220, 228, 240, 0.72);
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 5px;
+  cursor: pointer;
+}
+
+.work-reward-toast {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 24;
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: rgba(14, 16, 22, 0.90);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #d8e0ec;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  white-space: nowrap;
+  animation: rewardFloatUp 240ms ease-out;
+}
+.work-reward-toast[hidden] { display: none; }
+.work-reward-toast.is-payout {
+  color: #b7f5cf;
+  border-color: rgba(102, 224, 152, 0.48);
+  background: rgba(18, 48, 34, 0.90);
+}
+.work-reward-toast.is-big {
+  color: #ffe8a3;
+  border-color: rgba(255, 210, 102, 0.62);
+  background: rgba(58, 42, 16, 0.92);
+}
+.work-reward-toast.is-miss {
+  color: rgba(210, 216, 228, 0.85);
+  border-color: rgba(200, 208, 224, 0.24);
+}
+@keyframes rewardFloatUp {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@media (max-width: 768px) {
+  .life-hud.is-collapsed {
+    right: auto;
+    width: auto;
+    padding: 4px 8px;
+  }
+  .life-hud-body { gap: 4px; }
+  .life-stats { gap: 5px; }
+  .life-stat-head { font-size: 8.6px; }
+  body.is-office .life-actions .life-btn { flex: 1 1 30%; padding: 4px 5px; font-size: 9.5px; }
+  .life-money-pill { font-size: 9.8px; padding: 2px 6px; }
+  .life-mini-status { font-size: 9.2px; }
+  .life-hud-toggle { font-size: 9.5px; padding: 2px 7px; }
+  .office-desk-prompt {
+    bottom: calc(40dvh + 10px);
+    max-width: calc(100vw - 20px);
+  }
+  body.is-drawer-collapsed .office-desk-prompt {
+    bottom: calc(62px + env(safe-area-inset-bottom));
+  }
+  .work-reward-toast {
+    top: max(50px, calc(env(safe-area-inset-top) + 44px));
+    font-size: 10px;
+    padding: 5px 10px;
+    max-width: calc(100vw - 24px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+

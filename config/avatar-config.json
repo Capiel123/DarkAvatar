@@ -1,6 +1,6 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V6.2",
+  "version": "V7.0",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
@@ -364,6 +364,32 @@
         0.18,
         0.96,
         -0.88
+      ]
+    },
+    "office": {
+      "label": "Escritório",
+      "position": [
+        -2.25,
+        1.52,
+        2.15
+      ],
+      "target": [
+        0.52,
+        1.22,
+        -1.18
+      ]
+    },
+    "office_desk": {
+      "label": "Estação",
+      "position": [
+        -1.22,
+        1.42,
+        0.08
+      ],
+      "target": [
+        -0.02,
+        0.96,
+        -1.48
       ]
     },
     "acervo": {

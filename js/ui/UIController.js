@@ -34,6 +34,9 @@ export class UIController {
     onToggleRain,
     onDrink,
     onSyncClimate,
+    onToggleWork,
+    onToggleCurtain,
+    onToggleAc,
     onPersistActiveOutfit,
     onToggleNpcAutonomy,
     onChangeGfxQuality,
@@ -67,6 +70,9 @@ export class UIController {
     this.onDrink = onDrink;
     this.onSyncClimate = onSyncClimate;
     this.onToggleRain = onToggleRain;
+    this.onToggleWork = onToggleWork;
+    this.onToggleCurtain = onToggleCurtain;
+    this.onToggleAc = onToggleAc;
     this.onPersistActiveOutfit = onPersistActiveOutfit;
     this.onToggleNpcAutonomy = onToggleNpcAutonomy;
     this.onChangeGfxQuality = onChangeGfxQuality;
@@ -123,12 +129,22 @@ export class UIController {
     this.rackPrevEl?.addEventListener('click', () => this.onRackSlide?.(1));
     this.rackNextEl?.addEventListener('click', () => this.onRackSlide?.(-1));
     this.lifeHudEl = document.getElementById('life-hud');
+    this.lifeHudToggleEl = document.getElementById('life-hud-toggle');
+    this.lifeHudBodyEl = document.getElementById('life-hud-body');
+    this.lifeMoneyPillEl = document.getElementById('life-money-pill');
+    this.lifeMiniStatusEl = document.getElementById('life-mini-status');
     this.lifeHungerValEl = document.getElementById('life-hunger-val');
     this.lifeHungerBarEl = document.getElementById('life-hunger-bar');
     this.lifeEnergyValEl = document.getElementById('life-energy-val');
     this.lifeEnergyBarEl = document.getElementById('life-energy-bar');
     this.lifeMoodValEl = document.getElementById('life-mood-val');
     this.lifeMoodBarEl = document.getElementById('life-mood-bar');
+    this.lifeMotivationStatEl = document.getElementById('life-motivation-stat');
+    this.lifeMotivationValEl = document.getElementById('life-motivation-val');
+    this.lifeMotivationBarEl = document.getElementById('life-motivation-bar');
+    this.lifeWorkBtnEl = document.getElementById('life-work-btn');
+    this.lifeCurtainBtnEl = document.getElementById('life-curtain-btn');
+    this.lifeAcBtnEl = document.getElementById('life-ac-btn');
     this.lifeFeedBtnEl = document.getElementById('life-feed-btn');
     this.lifeSleepBtnEl = document.getElementById('life-sleep-btn');
     this.lifeTalkBtnEl = document.getElementById('life-talk-btn');
@@ -140,6 +156,13 @@ export class UIController {
     this.lifeDrinkPopoverEl = document.getElementById('life-drink-popover');
     this.lifeClimateBtnEl = document.getElementById('life-climate-btn');
     this.lifeClimateTextEl = document.getElementById('life-climate-text');
+    this.deskPromptEl = document.getElementById('office-desk-prompt');
+    this.deskPromptWorkBtnEl = document.getElementById('desk-prompt-work-btn');
+    this.deskPromptCurtainBtnEl = document.getElementById('desk-prompt-curtain-btn');
+    this.deskPromptCloseBtnEl = document.getElementById('desk-prompt-close-btn');
+    this.workRewardToastEl = document.getElementById('work-reward-toast');
+    this._rewardToastTimer = null;
+    this._isLifeHudCollapsed = false;
     this.dialogEl = document.getElementById('avatar-dialog');
     this.dialogMoodEl = document.getElementById('dialog-mood-tag');
     this.dialogTextEl = document.getElementById('dialog-text');
@@ -429,15 +452,40 @@ export class UIController {
       this._renderOutfitsList();
     });
 
-    // Environment switcher (Provador | Quarto)
+    // Environment switcher (Dark | Quarto | Escritório | Acervo)
     this.envBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
-        const env = ['bedroom', 'acervo'].includes(btn.dataset.env) ? btn.dataset.env : 'closet';
+        const env = ['bedroom', 'acervo', 'office'].includes(btn.dataset.env) ? btn.dataset.env : 'closet';
         this.sceneMenuEl && (this.sceneMenuEl.hidden = true);
         this.sceneChipBtnEl?.setAttribute('aria-expanded', 'false');
         this.setActiveEnvironment(env);
         this.onSelectEnvironment?.(env);
       });
+    });
+
+    // Collapsible Life HUD toggle (works on mobile & desktop!)
+    let lifeCollapsed = false;
+    try {
+      lifeCollapsed = localStorage.getItem('darkavatar_life_hud_collapsed') === 'true';
+    } catch {}
+    this.setLifeHudCollapsed(lifeCollapsed);
+    this.lifeHudToggleEl?.addEventListener('click', () => {
+      this.setLifeHudCollapsed(!this._isLifeHudCollapsed);
+    });
+
+    // Office actions & contextual desk prompt
+    this.lifeWorkBtnEl?.addEventListener('click', () => this.onToggleWork?.());
+    this.lifeCurtainBtnEl?.addEventListener('click', () => this.onToggleCurtain?.());
+    this.lifeAcBtnEl?.addEventListener('click', () => this.onToggleAc?.());
+    this.deskPromptWorkBtnEl?.addEventListener('click', () => {
+      this.hideOfficeDeskPrompt();
+      this.onToggleWork?.();
+    });
+    this.deskPromptCurtainBtnEl?.addEventListener('click', () => {
+      this.onToggleCurtain?.();
+    });
+    this.deskPromptCloseBtnEl?.addEventListener('click', () => {
+      this.hideOfficeDeskPrompt();
     });
 
     // Life HUD actions
@@ -1284,22 +1332,98 @@ export class UIController {
   setActiveEnvironment(env) {
     const inAcervo = env === 'acervo';
     const inRoom = env === 'bedroom';
+    const inOffice = env === 'office';
+    const inHouse = inRoom || inOffice;
     document.body.classList.toggle('is-bedroom', inRoom);
+    document.body.classList.toggle('is-office', inOffice);
     document.body.classList.toggle('is-acervo', inAcervo);
     if (this.acervoNavEl) this.acervoNavEl.hidden = !inAcervo;
     if (!inAcervo) this.setActiveAcervoShortcut(null);
-    const key = inAcervo ? 'acervo' : inRoom ? 'bedroom' : 'closet';
-    if (this.sceneChipLabelEl) this.sceneChipLabelEl.textContent = { acervo: 'Acervo', bedroom: 'Quarto', closet: 'Dark' }[key];
+    const key = inAcervo ? 'acervo' : inOffice ? 'office' : inRoom ? 'bedroom' : 'closet';
+    if (this.sceneChipLabelEl) {
+      this.sceneChipLabelEl.textContent = { acervo: 'Acervo', bedroom: 'Quarto', office: 'Escritório', closet: 'Dark' }[key];
+    }
     this.envBtns.forEach((b) => {
       b.classList.toggle('is-active', b.dataset.env === key);
     });
-    if (this.stageModeBtnEl) this.stageModeBtnEl.hidden = inRoom || inAcervo;
-    if (this.timeModeBtnEl) this.timeModeBtnEl.hidden = !inRoom;
-    if (this.rainToggleBtnEl) this.rainToggleBtnEl.hidden = !inRoom;
-    if (this.roomCamBtnEl) this.roomCamBtnEl.hidden = !inRoom;
-    if (this.lifeHudEl) this.lifeHudEl.hidden = !inRoom;
-    if (!inRoom && this.lifeFoodPopoverEl) this.lifeFoodPopoverEl.hidden = true;
-    if (!inRoom && this.lifeDrinkPopoverEl) this.lifeDrinkPopoverEl.hidden = true;
+    if (this.stageModeBtnEl) this.stageModeBtnEl.hidden = inHouse || inAcervo;
+    if (this.timeModeBtnEl) this.timeModeBtnEl.hidden = !inHouse;
+    if (this.rainToggleBtnEl) this.rainToggleBtnEl.hidden = !inHouse;
+    if (this.roomCamBtnEl) {
+      this.roomCamBtnEl.hidden = !inHouse;
+      const span = this.roomCamBtnEl.querySelector('span');
+      if (span) span.textContent = inOffice ? 'Escritório' : 'Quarto';
+    }
+    if (this.lifeHudEl) this.lifeHudEl.hidden = !inHouse;
+    if (this.lifeSleepBtnEl) this.lifeSleepBtnEl.hidden = inOffice;
+    if (this.lifeWorkBtnEl) this.lifeWorkBtnEl.hidden = !inOffice;
+    if (this.lifeCurtainBtnEl) this.lifeCurtainBtnEl.hidden = !inOffice;
+    if (this.lifeAcBtnEl) this.lifeAcBtnEl.hidden = !inOffice;
+    if (this.lifeMotivationStatEl) this.lifeMotivationStatEl.hidden = !inOffice;
+    if (!inHouse && this.lifeFoodPopoverEl) this.lifeFoodPopoverEl.hidden = true;
+    if (!inHouse && this.lifeDrinkPopoverEl) this.lifeDrinkPopoverEl.hidden = true;
+    if (!inOffice) this.hideOfficeDeskPrompt();
+  }
+
+  setLifeHudCollapsed(collapsed) {
+    const val = Boolean(collapsed);
+    this._isLifeHudCollapsed = val;
+    if (this.lifeHudEl) this.lifeHudEl.classList.toggle('is-collapsed', val);
+    if (this.lifeHudToggleEl) {
+      this.lifeHudToggleEl.setAttribute('aria-expanded', String(!val));
+      this.lifeHudToggleEl.textContent = val ? 'Ações ▾' : 'Ações ▴';
+    }
+    if (val) {
+      if (this.lifeFoodPopoverEl) this.lifeFoodPopoverEl.hidden = true;
+      if (this.lifeDrinkPopoverEl) this.lifeDrinkPopoverEl.hidden = true;
+    }
+    try {
+      localStorage.setItem('darkavatar_life_hud_collapsed', String(val));
+    } catch {}
+  }
+
+  setOfficeDeviceState({ curtainClosed = false, acEnabled = true } = {}) {
+    if (this.lifeCurtainBtnEl) {
+      this.lifeCurtainBtnEl.classList.toggle('is-active', Boolean(curtainClosed));
+      this.lifeCurtainBtnEl.textContent = curtainClosed ? 'Blackout' : 'Cortina';
+    }
+    if (this.deskPromptCurtainBtnEl) {
+      this.deskPromptCurtainBtnEl.textContent = curtainClosed ? 'Abrir Cortina' : 'Fechar Cortina';
+    }
+    if (this.lifeAcBtnEl) {
+      this.lifeAcBtnEl.classList.toggle('is-active', Boolean(acEnabled));
+      this.lifeAcBtnEl.textContent = acEnabled ? 'Ar 20°' : 'Ar off';
+    }
+  }
+
+  showOfficeDeskPrompt(isWorking = false) {
+    if (!this.deskPromptEl) return;
+    if (this.deskPromptWorkBtnEl) {
+      this.deskPromptWorkBtnEl.textContent = isWorking ? 'Parar de trabalhar' : 'Trabalhar no Estúdio';
+    }
+    this.deskPromptEl.hidden = false;
+  }
+
+  hideOfficeDeskPrompt() {
+    if (this.deskPromptEl) this.deskPromptEl.hidden = true;
+  }
+
+  showWorkRewardToast({ type, amount = 0, big = false, gig = '' } = {}) {
+    if (!this.workRewardToastEl) return;
+    if (this._rewardToastTimer) clearTimeout(this._rewardToastTimer);
+    this.workRewardToastEl.classList.remove('is-payout', 'is-big', 'is-miss');
+    if (type === 'payout') {
+      this.workRewardToastEl.textContent = `${big ? '★ ' : ''}+R$ ${amount} · ${gig}`;
+      this.workRewardToastEl.classList.add('is-payout');
+      if (big) this.workRewardToastEl.classList.add('is-big');
+    } else {
+      this.workRewardToastEl.textContent = `R$ 0 · ${gig}`;
+      this.workRewardToastEl.classList.add('is-miss');
+    }
+    this.workRewardToastEl.hidden = false;
+    this._rewardToastTimer = setTimeout(() => {
+      if (this.workRewardToastEl) this.workRewardToastEl.hidden = true;
+    }, 3200);
   }
 
   openDrinkPopover() {
@@ -1330,6 +1454,24 @@ export class UIController {
     this._setStatBar(this.lifeHydrationValEl, this.lifeHydrationBarEl, snapshot.hydration ?? 70);
     this._setStatBar(this.lifeEnergyValEl, this.lifeEnergyBarEl, snapshot.energy);
     this._setStatBar(this.lifeMoodValEl, this.lifeMoodBarEl, snapshot.mood);
+    this._setStatBar(this.lifeMotivationValEl, this.lifeMotivationBarEl, snapshot.motivation ?? 68);
+    if (this.lifeMoneyPillEl) {
+      this.lifeMoneyPillEl.textContent = `R$ ${snapshot.money ?? 0}`;
+    }
+    if (this.lifeMiniStatusEl) {
+      this.lifeMiniStatusEl.textContent = snapshot.isWorking
+        ? 'Trabalhando'
+        : snapshot.isSleeping
+          ? 'Dormindo'
+          : `Energia ${Math.round(snapshot.energy)}%`;
+    }
+    if (this.lifeWorkBtnEl) {
+      this.lifeWorkBtnEl.classList.toggle('is-active', Boolean(snapshot.isWorking));
+      this.lifeWorkBtnEl.textContent = snapshot.isWorking ? 'Parar' : 'Trabalhar';
+    }
+    if (this.deskPromptEl && !this.deskPromptEl.hidden && this.deskPromptWorkBtnEl) {
+      this.deskPromptWorkBtnEl.textContent = snapshot.isWorking ? 'Parar de trabalhar' : 'Trabalhar no Estúdio';
+    }
     if (this.lifeSleepBtnEl) {
       this.lifeSleepBtnEl.classList.toggle('is-active', Boolean(snapshot.isSleeping));
       this.lifeSleepBtnEl.textContent = snapshot.isSleeping ? 'Acordar' : 'Dormir';
