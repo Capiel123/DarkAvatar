@@ -369,7 +369,7 @@ export class AvatarManager {
         dz.crossVectors(axZ, dirY);
         const pitchSign = isBack ? (dx.z <= 0 ? 1 : -1) : (dx.z >= 0 ? 1 : -1);
         const rollSign = dz.x >= 0 ? 1 : -1;
-        this.hairBones.push({ bone, name: bone.name, isBack, isBackCenter, isSideL, seg, isTip, pitchSign, rollSign });
+        this.hairBones.push({ bone, name: bone.name, restQuat: bone.quaternion.clone(), isBack, isBackCenter, isSideL, seg, isTip, pitchSign, rollSign });
         this.hairSprings.set(bone.name, { pitch: 0, roll: 0, vp: 0, vr: 0 });
         this.hairCollQuats.set(bone.name, new THREE.Quaternion());
       }
@@ -910,8 +910,10 @@ export class AvatarManager {
     const lookYaw = this._lookYaw;
 
     // Pass 1: damped spring inertia + head-tilt gravity compensation (sleek 15-bone 3-segment chains)
-    for (const { bone, name, isBack, isBackCenter, isSideL, seg, pitchSign, rollSign } of this.hairBones) {
+    for (const { bone, name, restQuat, isBack, isBackCenter, isSideL, seg, pitchSign, rollSign } of this.hairBones) {
       if (isPony && !isBackCenter) continue;
+      // Always reset to rest pose first so bones without animation tracks (Hair_*_03) never drift/fly!
+      if (restQuat) bone.quaternion.copy(restQuat);
       const st = this.hairSprings.get(name);
       if (!st) continue;
       const segScale = seg === 1 ? 0.45 : seg === 2 ? 0.30 : 0.18;
@@ -923,7 +925,7 @@ export class AvatarManager {
 
       if (isBack) {
         const backScale = isPony ? 0.65 : 1.0;
-        const backClear = (0.020 + 0.028 * hBias + lookPitchUp * 0.18) * segScale * backScale;
+        const backClear = (0.008 + 0.024 * hBias + lookPitchUp * 0.16) * segScale * backScale;
         const walkBackBias = isWalking ? 0.028 * segScale * backScale : 0.0;
         targetPitch = Math.max(
           0.0,
@@ -933,7 +935,7 @@ export class AvatarManager {
       } else {
         const sideTurnBias = isSideL ? Math.max(0, -lookYaw) : Math.max(0, lookYaw);
         const sideIntoChin = isSideL ? Math.max(0, lookYaw) : Math.max(0, -lookYaw);
-        const sidePitchBase = (0.016 + 0.040 * hBias + lookPitchDown * 0.18 - lookPitchUp * 0.06 + sideIntoChin * 0.10) * segScale;
+        const sidePitchBase = (0.006 + 0.032 * hBias + lookPitchDown * 0.16 - lookPitchUp * 0.05 + sideIntoChin * 0.09) * segScale;
         const walkSideTrail = isWalking ? -0.006 * segScale : 0.0;
         const accelTrail = -Math.max(0, accelLocalZ) * 0.003 * segScale;
         targetPitch = Math.max(-0.03, Math.min(0.08, sidePitchBase + walkSideTrail + accelTrail));
@@ -1059,7 +1061,7 @@ export class AvatarManager {
               this._hcDelta.addScaledVector(this._hcLeft, isSideL ? 0.10 : -0.10);
               this._hcDelta.normalize();
             } else {
-              this._hcDelta.addScaledVector(this._hcFwd, -0.55).normalize();
+              this._hcDelta.copy(this._hcFwd).negate();
             }
             this._hcPushed.copy(col.c).addScaledVector(this._hcDelta, col.r);
           }
@@ -1132,18 +1134,18 @@ export class AvatarManager {
         const absYaw = Math.abs(relYaw);
         const frontWeight = 1.0 - this._smoothstep(1.74, 2.53, absYaw);
         if (frontWeight > 0.001) {
-          const maxYaw = THREE.MathUtils.degToRad(34);
-          const maxPitchUp = THREE.MathUtils.degToRad(38);
-          const maxPitchDown = THREE.MathUtils.degToRad(34);
+          const maxYaw = THREE.MathUtils.degToRad(28);
+          const maxPitchUp = THREE.MathUtils.degToRad(30);
+          const maxPitchDown = THREE.MathUtils.degToRad(26);
           const rawPitch = Math.atan2(this._lookToCam.y, Math.max(distXZ, 0.14));
-          targetYaw = THREE.MathUtils.clamp(relYaw, -maxYaw, maxYaw) * frontWeight;
-          targetPitch = THREE.MathUtils.clamp(rawPitch, -maxPitchDown, maxPitchUp) * frontWeight;
+          targetYaw = THREE.MathUtils.clamp(relYaw * 0.66, -maxYaw, maxYaw) * frontWeight;
+          targetPitch = THREE.MathUtils.clamp(rawPitch * 0.66, -maxPitchDown, maxPitchUp) * frontWeight;
 
-          // Eyes lead head slightly with tiny natural micro-saccades (clamped safely inside lid sockets)
+          // Eyes actively track remaining angle straight into the camera lens (with subtle micro-saccades)
           const sacX = Math.sin(this._eyeClock * 1.9) * 0.005 + Math.sin(this._eyeClock * 5.3) * 0.003;
           const sacY = Math.cos(this._eyeClock * 2.3) * 0.004;
-          targetEyeYaw = THREE.MathUtils.clamp((relYaw - this._lookYaw) * 0.62 + sacX, -0.26, 0.26) * frontWeight;
-          targetEyePitch = THREE.MathUtils.clamp((rawPitch - this._lookPitch) * 0.62 + sacY, -0.18, 0.18) * frontWeight;
+          targetEyeYaw = THREE.MathUtils.clamp((relYaw - this._lookYaw) * 0.85 + sacX, -0.35, 0.35) * frontWeight;
+          targetEyePitch = THREE.MathUtils.clamp((rawPitch - this._lookPitch) * 0.85 + sacY, -0.22, 0.22) * frontWeight;
         }
       }
     }
@@ -1201,7 +1203,7 @@ export class AvatarManager {
       if (rest) {
         this.jawBone.quaternion.copy(rest.quat);
         if (this._jawOpen > 0.001) {
-          this._lookQuat.setFromAxisAngle(this._lookAxisX, -this._jawOpen * 0.34);
+          this._lookQuat.setFromAxisAngle(this._lookAxisX, -this._jawOpen * 0.28);
           this.jawBone.quaternion.multiply(this._lookQuat);
         }
       }

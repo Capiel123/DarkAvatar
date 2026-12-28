@@ -235,28 +235,24 @@ def main():
             alar_w = _gauss(bz, 1.599, 0.0055) * _gauss(ax, 0.0155, 0.0045) * _smoothstep(-0.150, -0.162, by)
             dx -= (1.0 if bx > 0 else -1.0) * 0.0012 * alar_w
 
-        # Ears: tuck outer helix closer to skull (matching 230900 & 230940 photos)
-        if 1.578 < bz < 1.664 and ax > 0.072 and -0.068 < by < 0.025:
-            ear_z = _smoothstep(1.578, 1.595, bz) * (1.0 - _smoothstep(1.648, 1.664, bz))
-            ear_x = _smoothstep(0.072, 0.091, ax)
-            ear_y = _smoothstep(0.022, -0.010, by) * _smoothstep(-0.068, -0.045, by)
-            # Stronger tuck on upper helix where ears flare most
-            upper_boost = 0.78 + 0.36 * _smoothstep(1.615, 1.645, bz)
-            tuck = 0.0052 * ear_z * ear_x * ear_y * upper_boost
-            dx -= (1.0 if bx > 0 else -1.0) * tuck
+        # Ears: rounded detached human ears matching photos 230629 & 230923 (remove elf point!)
+        if 1.585 < bz < 1.666 and ax > 0.072 and -0.070 < by < 0.025:
+            # Smoothly round pointy upper helix apex downward & broaden top front/back curve
+            if bz > 1.638:
+                dz -= 0.0048 * _smoothstep(1.638, 1.656, bz) * _smoothstep(0.076, 0.090, ax)
+            top_x = _smoothstep(0.076, 0.088, ax)
+            dy -= 0.0020 * _gauss(bz, 1.644, 0.009) * _smoothstep(-0.044, -0.058, by) * top_x
+            dy += 0.0025 * _gauss(bz, 1.642, 0.010) * _smoothstep(-0.044, -0.032, by) * top_x
+            # Project ears naturally OUTWARD from head, pivoting from anterior root
+            ear_z = _smoothstep(1.592, 1.610, bz) * (1.0 - _smoothstep(1.648, 1.662, bz))
+            ear_x = _smoothstep(0.073, 0.088, ax)
+            ear_back = _smoothstep(-0.065, -0.036, by)
+            dx += (1.0 if bx > 0 else -1.0) * (0.0062 * ear_z * ear_x * (0.35 + 0.65 * ear_back))
+            # Gently round lower earlobe
+            if 1.592 < bz < 1.614 and ax > 0.075:
+                dz -= 0.0018 * _gauss(bz, 1.602, 0.008) * _smoothstep(0.075, 0.084, ax)
 
-        # Neutral relaxed closed mouth: gently seal any inner parting & balance upper lip
-        if 1.564 < bz < 1.591 and ax < 0.030 and by < -0.145:
-            lip_x = _gauss(ax, 0.0, 0.015) * (1.0 - _smoothstep(0.023, 0.030, ax))
-            lip_y = _smoothstep(-0.148, -0.159, by)
-            # Bring upper lip vermilion slightly down/forward & lower lip slightly up/inward
-            if bz >= 1.578:
-                ul = _gauss(bz, 1.5815, 0.004)
-                dz -= 0.0011 * ul * lip_x * lip_y
-                dy -= 0.0013 * ul * lip_x * lip_y
-            else:
-                ll = _gauss(bz, 1.5750, 0.0038)
-                dz += 0.0011 * ll * lip_x * lip_y
+        # Keep OLD mouth & lips untouched (user preferred original chiseled mouth/lips)
 
         # Subtle hooded-almond upper eyelid relaxation (gentle, keeps dark iris fully open)
         if 1.637 < bz < 1.651 and 0.014 < ax < 0.045 and by < -0.132:
@@ -272,24 +268,21 @@ def main():
     moved_legs = apply_vertex_delta(legs, lambda p: body_v5_delta_blender(p.x, p.y, p.z))
     print(f"  moved body verts={moved_body}, legs verts={moved_legs}")
 
-    # Nudge Marca_Barba slightly to follow closed mouth / cheek silhouette
-    def beard_delta(p):
-        dx, dy, dz = 0.0, 0.0, 0.0
-        ax = abs(p.x)
-        if 1.564 < p.z < 1.591 and ax < 0.030 and p.y < -0.145:
-            lip_x = _gauss(ax, 0.0, 0.015)
-            lip_y = _smoothstep(-0.148, -0.159, p.y)
-            if p.z >= 1.578:
-                ul = _gauss(p.z, 1.5815, 0.004)
-                dz -= 0.0010 * ul * lip_x * lip_y
-                dy -= 0.0011 * ul * lip_x * lip_y
-        return dx, dy, dz
-    apply_vertex_delta(beard, beard_delta)
+    # Keep Marca_Barba untouched so it matches the restored original mouth & chin
 
     # ------------------------------------------------------------------
-    # 2. EYEBROWS: natural full straight-arched contour, BVHTree offset (+2.8..+3.4mm)
+    # 2. EYEBROWS: 1-level Subsurf + refined 50/50 straight-masculine/V5 width blend (+2.2..+2.8mm)
     # ------------------------------------------------------------------
-    print("[V5] Step 2A.4: Reshaping & offsetting Avatar_Sobrancelhas off forehead ...")
+    print("[V5] Step 2A.4: Subdividing, blending & seating Avatar_Sobrancelhas ...")
+    bpy.ops.object.select_all(action="DESELECT")
+    brows.select_set(True)
+    bpy.context.view_layer.objects.active = brows
+    sub_b = brows.modifiers.new("SubsurfBrow", "SUBSURF")
+    sub_b.levels = 1
+    sub_b.render_levels = 1
+    bpy.ops.object.modifier_apply(modifier=sub_b.name)
+    print(f"  subdivided Avatar_Sobrancelhas -> verts={len(brows.data.vertices)} polys={len(brows.data.polygons)}")
+
     body_bm, body_bvh = build_world_bvh(body)
     b_mw = brows.matrix_world
     b_mwi = b_mw.inverted()
@@ -297,19 +290,20 @@ def main():
         p = b_mw @ v.co
         ax = abs(p.x)
         t = max(0.0, min(1.0, (ax - 0.0105) / (0.0545 - 0.0105)))
-        z_center = 1.6486 + 0.0019 * math.sin(min(1.0, t / 0.72) * math.pi * 0.5) - 0.0028 * _smoothstep(0.66, 1.0, t)
+        z_center = 1.6486 + 0.00085 * math.sin(min(1.0, t / 0.74) * math.pi * 0.5) - 0.0018 * _smoothstep(0.68, 1.0, t)
         rel_z = p.z - 1.6490
-        thick_scale = 1.08 * (1.0 - 0.34 * _smoothstep(0.62, 1.0, t))
-        p.z = z_center + rel_z * thick_scale
+        thick_scale = 1.04 * (1.0 - 0.30 * _smoothstep(0.66, 1.0, t))
+        z_shaped = z_center + rel_z * thick_scale
+        p.z = p.z * 0.5 + z_shaped * 0.5
 
-        # Project onto forehead BVH and push safely outward (+2.8mm..+3.4mm)
+        # Project onto brow ridge BVH and seat closely (+2.2..+2.8mm, clip-free looking UP)
         loc, nrm, idx, dist = body_bvh.find_nearest(p)
         if loc is not None and nrm is not None:
             if nrm.y > 0.2:
                 nrm = -nrm
-            tip_taper = 0.80 + 0.20 * math.sin(t * math.pi)
-            offset = (0.0031 + 0.0005 * (1.0 - abs(rel_z) * 180.0)) * tip_taper
-            offset = max(0.0028, min(0.0035, offset))
+            tip_taper = 0.85 + 0.15 * math.sin(t * math.pi)
+            offset = (0.0024 + 0.0004 * (1.0 - abs(rel_z) * 180.0)) * tip_taper
+            offset = max(0.0022, min(0.0028, offset))
             p = loc + nrm.normalized() * offset
         v.co = b_mwi @ p
     brows.data.update()
@@ -350,21 +344,24 @@ def main():
     eb = arm.data.edit_bones
     head_eb = eb["mixamorig:Head"]
 
-    def make_bone(name, head_pt, tail_pt, parent):
+    def make_bone(name, head_pt, tail_pt, parent, roll_target=None):
         b = eb.get(name) or eb.new(name)
         b.head = arm.matrix_world.inverted() @ head_pt
         b.tail = arm.matrix_world.inverted() @ tail_pt
+        if roll_target is not None:
+            b.align_roll(arm.matrix_world.inverted().to_3x3() @ roll_target)
         b.parent = parent
         b.use_connect = False
         b.use_deform = True
         return b
 
-    make_bone("Eye_L", el_pivot, el_pivot + Vector((0.0, -0.025, 0.0)), head_eb)
-    make_bone("Eye_R", er_pivot, er_pivot + Vector((0.0, -0.025, 0.0)), head_eb)
-    make_bone("Brow_L", bl_c, bl_c + Vector((0.0, 0.0, 0.022)), head_eb)
-    make_bone("Brow_R", br_c, br_c + Vector((0.0, 0.0, 0.022)), head_eb)
-    # Jaw TMJ pivot (glTF 0, 1.592, 0.048 -> Blender 0, -0.048, 1.592) -> chin (0, -0.132, 1.525)
-    make_bone("Jaw", Vector((0.0, -0.048, 1.592)), Vector((0.0, -0.132, 1.525)), head_eb)
+    # Canonical axes matching mixamorig:Head (+X=Avatar Right, +Y=UP, +Z=BACK -> tail +Z, roll +Y)
+    make_bone("Eye_L", el_pivot, el_pivot + Vector((0.0, 0.0, 0.025)), head_eb, Vector((0.0, 1.0, 0.0)))
+    make_bone("Eye_R", er_pivot, er_pivot + Vector((0.0, 0.0, 0.025)), head_eb, Vector((0.0, 1.0, 0.0)))
+    make_bone("Brow_L", bl_c, bl_c + Vector((0.0, 0.0, 0.022)), head_eb, Vector((0.0, 1.0, 0.0)))
+    make_bone("Brow_R", br_c, br_c + Vector((0.0, 0.0, 0.022)), head_eb, Vector((0.0, 1.0, 0.0)))
+    # Jaw TMJ pivot (glTF 0, 1.592, 0.048 -> Blender 0, -0.048, 1.592)
+    make_bone("Jaw", Vector((0.0, -0.048, 1.592)), Vector((0.0, -0.048, 1.617)), head_eb, Vector((0.0, 1.0, 0.0)))
 
     # Expand hair bone chains 2 -> 3 segments (_01, _02, _03) reaching hair tips (~z=1.04)
     hair_chains = ["Hair_Back_C", "Hair_Back_L", "Hair_Back_R", "Hair_Side_L", "Hair_Side_R"]
@@ -395,6 +392,11 @@ def main():
 
     bpy.ops.object.mode_set(mode="OBJECT")
 
+    # Verify canonical facial bone axes against mixamorig:Head in Object Mode
+    for bn in ("mixamorig:Head", "Eye_L", "Eye_R", "Jaw"):
+        mb = arm.data.bones[bn].matrix_local
+        print(f"  bone axis {bn:15s}: X={tuple(round(c,3) for c in mb.col[0][:3])} Y={tuple(round(c,3) for c in mb.col[1][:3])} Z={tuple(round(c,3) for c in mb.col[2][:3])}")
+
     # Ensure vertex groups exist on Avatar_Corpo_Base, Avatar_Olhos, Avatar_Sobrancelhas, Marca_Barba, Cabelo_Longo_2B
     def ensure_vg(obj, name):
         return obj.vertex_groups.get(name) or obj.vertex_groups.new(name=name)
@@ -403,52 +405,63 @@ def main():
         for vg in obj.vertex_groups:
             vg.remove([vi])
 
-    # 3a. Fix forehead stray Neck weights on Avatar_Corpo_Base + apply soft Jaw weight
+    # 3a/3b. Smooth chin-safe Head/Jaw weight lock (eliminates z=1.560 distortion cliff!)
+    def apply_clean_head_jaw_weights(obj, vg_head, vg_jaw):
+        omw = obj.matrix_world
+        idx_to_name = {vg.index: vg.name for vg in obj.vertex_groups}
+        jaw_cnt = 0
+        for v in obj.data.vertices:
+            p = omw @ v.co
+            w_skull = _smoothstep(1.585, 1.620, p.z)
+            w_face = _smoothstep(1.500, 1.526, p.z) * _smoothstep(-0.040, -0.072, p.y)
+            head_lock = max(w_skull, w_face)
+            if head_lock <= 1e-4:
+                continue
+
+            cur = {idx_to_name[g.group]: g.weight for g in v.groups if g.weight > 1e-5}
+            w_sum = sum(cur.values())
+            if w_sum > 1e-6:
+                cur = {k: val / w_sum for k, val in cur.items()}
+            else:
+                cur = {"mixamorig:Head": 1.0}
+
+            head_total = cur.get("mixamorig:Head", 0.0) + cur.get("Jaw", 0.0)
+            kept = {}
+            for k, val in cur.items():
+                if k in ("mixamorig:Head", "Jaw"):
+                    continue
+                nv = val * (1.0 - head_lock)
+                head_total += val - nv
+                if nv > 1e-4:
+                    kept[k] = nv
+
+            jw = 0.0
+            if 1.508 < p.z < 1.574 and p.y < -0.075 and abs(p.x) < 0.052:
+                jz = (1.0 - _smoothstep(1.564, 1.574, p.z)) * _smoothstep(1.508, 1.524, p.z)
+                jy = _smoothstep(-0.075, -0.118, p.y)
+                jx = 1.0 - _smoothstep(0.032, 0.052, abs(p.x))
+                jw = head_total * min(0.88, jz * jy * jx * 0.88)
+
+            clear_all_weights(obj, v.index)
+            for k, nv in kept.items():
+                ensure_vg(obj, k).add([v.index], nv, "REPLACE")
+            hw = head_total - jw
+            if hw > 1e-4:
+                vg_head.add([v.index], hw, "REPLACE")
+            if jw > 1e-4:
+                vg_jaw.add([v.index], jw, "REPLACE")
+                jaw_cnt += 1
+        return jaw_cnt
+
     vg_head_b = ensure_vg(body, "mixamorig:Head")
     vg_jaw_b = ensure_vg(body, "Jaw")
-    bm_mw = body.matrix_world
-    jaw_cnt = 0
-    for v in body.data.vertices:
-        p = bm_mw @ v.co
-        if p.z > 1.560:
-            # Zero out ALL groups above bz=1.560 -> pure Head (or Head+Jaw on lower mandible)
-            jw = 0.0
-            if p.z < 1.5775 and p.y < -0.065 and abs(p.x) < 0.062:
-                # Smooth lower lip / chin / mandible weight for lip sync
-                jz = 1.0 - _smoothstep(1.568, 1.5775, p.z)
-                jy = _smoothstep(-0.065, -0.115, p.y)
-                jx = 1.0 - _smoothstep(0.036, 0.062, abs(p.x))
-                jbot = _smoothstep(1.500, 1.525, p.z)
-                jw = min(0.92, jz * jy * jx * jbot * 0.92)
-            clear_all_weights(body, v.index)
-            if jw > 1e-4:
-                vg_jaw_b.add([v.index], jw, "REPLACE")
-                vg_head_b.add([v.index], 1.0 - jw, "REPLACE")
-                jaw_cnt += 1
-            else:
-                vg_head_b.add([v.index], 1.0, "REPLACE")
-    print(f"  cleaned forehead weights above z=1.560, Jaw-weighted verts={jaw_cnt}")
+    jaw_cnt_b = apply_clean_head_jaw_weights(body, vg_head_b, vg_jaw_b)
+    print(f"  smooth Head/Jaw lock on body: Jaw-weighted verts={jaw_cnt_b}")
 
-    # 3b. Soft Jaw weight on Marca_Barba
     vg_head_br = ensure_vg(beard, "mixamorig:Head")
     vg_jaw_br = ensure_vg(beard, "Jaw")
-    br_mw = beard.matrix_world
-    for v in beard.data.vertices:
-        p = br_mw @ v.co
-        if p.z > 1.500:
-            jw = 0.0
-            if p.z < 1.5775 and p.y < -0.065 and abs(p.x) < 0.062:
-                jz = 1.0 - _smoothstep(1.568, 1.5775, p.z)
-                jy = _smoothstep(-0.065, -0.115, p.y)
-                jx = 1.0 - _smoothstep(0.036, 0.062, abs(p.x))
-                jbot = _smoothstep(1.500, 1.525, p.z)
-                jw = min(0.92, jz * jy * jx * jbot * 0.92)
-            clear_all_weights(beard, v.index)
-            if jw > 1e-4:
-                vg_jaw_br.add([v.index], jw, "REPLACE")
-                vg_head_br.add([v.index], 1.0 - jw, "REPLACE")
-            else:
-                vg_head_br.add([v.index], 1.0, "REPLACE")
+    jaw_cnt_br = apply_clean_head_jaw_weights(beard, vg_head_br, vg_jaw_br)
+    print(f"  smooth Head/Jaw lock on beard: Jaw-weighted verts={jaw_cnt_br}")
 
     # 3c. Re-skin Avatar_Olhos -> Eye_L / Eye_R
     vg_el = ensure_vg(eyes, "Eye_L")
@@ -653,6 +666,7 @@ def main():
         m_eyeao = np.zeros(n_v, dtype=np.float32)
         m_body_warm = np.zeros(n_v, dtype=np.float32)
 
+        bm_mw = body.matrix_world
         for i, v in enumerate(me.vertices):
             p = bm_mw @ v.co
             ax = abs(p.x)
@@ -779,78 +793,27 @@ def main():
     print(f"  saved {thick_path} ({os.path.getsize(thick_path) // 1024}KB)")
 
     # ------------------------------------------------------------------
-    # 6. CUSTOM SPLIT NORMALS ON FACE (Data Transfer from smooth ellipsoid)
+    # 6. PRESERVE ORIGINAL CRISP CHISELED FACE & JAWLINE NORMALS
     # ------------------------------------------------------------------
-    print("[V5] Step 2C: Transferring custom split normals from smooth face proxy ...")
-    tmp_body = body.copy()
-    tmp_body.data = body.data.copy()
-    bpy.context.scene.collection.objects.link(tmp_body)
-    if tmp_body.data.shape_keys:
-        tmp_body.shape_key_clear()
-
-    # Create smooth ellipsoid inside the head (glTF 0, 1.608, 0.068 -> Blender 0, -0.068, 1.608)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=20, radius=1.0, location=(0.0, -0.068, 1.608))
-    proxy = bpy.context.active_object
-    proxy.name = "Face_Normal_Proxy"
-    proxy.scale = (0.095, 0.108, 0.125)
-    bpy.ops.object.transform_apply(scale=True)
-    for p in proxy.data.polygons:
-        p.use_smooth = True
-
-    vg_fn = tmp_body.vertex_groups.get("Face_Smooth_Normals") or tmp_body.vertex_groups.new(name="Face_Smooth_Normals")
-    for vg in list(tmp_body.vertex_groups):
-        if vg.name != "Face_Smooth_Normals":
-            pass
-    for v in tmp_body.data.vertices:
-        p = tmp_body.matrix_world @ v.co
-        ax = abs(p.x)
-        if 1.505 < p.z < 1.715 and p.y < -0.015 and ax < 0.082:
-            fz = _smoothstep(1.505, 1.535, p.z) * (1.0 - _smoothstep(1.685, 1.715, p.z))
-            fy = _smoothstep(-0.015, -0.055, p.y)
-            fx = 1.0 - _smoothstep(0.068, 0.082, ax)
-            w = 0.80 * fz * fy * fx
-            # Reduce blend over nose, eye sockets, and mouth so sculpted features stay crisp!
-            nose_mask = _gauss(ax, 0.0, 0.018) * _gauss(p.z, 1.614, 0.022) * _smoothstep(-0.145, -0.160, p.y)
-            eye_mask = _gauss(ax, 0.0295, 0.016) * _gauss(p.z, 1.637, 0.012) * _smoothstep(-0.126, -0.140, p.y)
-            mouth_mask = _gauss(ax, 0.0, 0.026) * _gauss(p.z, 1.578, 0.010) * _smoothstep(-0.146, -0.158, p.y)
-            keep_detail = max(nose_mask * 0.58, eye_mask * 0.65, mouth_mask * 0.58)
-            w *= (1.0 - keep_detail)
-            if w > 0.01:
-                vg_fn.add([v.index], w, "REPLACE")
-
-    dt_mod = tmp_body.modifiers.new("DataTransferFace", "DATA_TRANSFER")
-    dt_mod.object = proxy
-    dt_mod.use_loop_data = True
-    dt_mod.data_types_loops = {"CUSTOM_NORMAL"}
-    dt_mod.loop_mapping = "POLYINTERP_NEAREST"
-    dt_mod.vertex_group = "Face_Smooth_Normals"
-    dt_mod.mix_factor = 0.72
-    tmp_body.data.use_auto_smooth = True
-    bpy.ops.object.select_all(action="DESELECT")
-    tmp_body.select_set(True)
-    bpy.context.view_layer.objects.active = tmp_body
-    # Remove armature mod on temp copy before applying data transfer
-    for m in list(tmp_body.modifiers):
-        if m.type == "ARMATURE":
-            tmp_body.modifiers.remove(m)
-    bpy.ops.object.modifier_apply(modifier=dt_mod.name)
-    tmp_body.data.calc_normals_split()
-    loop_normals = [l.normal.copy() for l in tmp_body.data.loops]
-    body.data.use_auto_smooth = True
-    body.data.normals_split_custom_set(loop_normals)
-    body.data.update()
-    bpy.data.objects.remove(tmp_body, do_unlink=True)
-    bpy.data.objects.remove(proxy, do_unlink=True)
-    print(f"  applied {len(loop_normals)} custom split normals to Avatar_Corpo_Base")
+    print("[V5.3] Step 2C: Preserving original crisp chiseled face & jawline normals (no ellipsoid blur) ...")
 
     # ------------------------------------------------------------------
-    # 7. HAIR: anti-float snap, 15-bone smooth weights, top seam unify, soft hairline, flow map
+    # 7. HAIR: close V-hole, gentle anti-helmet snap, 15-bone coherent weights, apex-only normal blend
     # ------------------------------------------------------------------
-    print("[V5] Step 2E: Upgrading Cabelo_Longo_2B, Base_Raiz, 15-bone weights & Flow Map ...")
+    print("[V5.3] Step 2E: Upgrading Cabelo_Longo_2B, Base_Raiz, 15-bone weights & Flow Map ...")
     h_mw = hair.matrix_world
     h_mwi = h_mw.inverted()
 
-    # 7a. Signed-distance-safe anti-float snap (prevents skull penetration & pulls only true crown outliers)
+    # 7a-0. Gently nudge innermost center-part front hair cards inward to close forehead parting gap
+    def close_part_fn(p):
+        if abs(p.x) < 0.022 and p.z > 1.690 and p.y < -0.095:
+            return -p.x * 0.32 * _smoothstep(1.690, 1.715, p.z), 0.0, 0.0
+        return None
+
+    closed_part = apply_vertex_delta(hair, close_part_fn)
+    print(f"  closed center-part front hair cards: {closed_part} verts")
+
+    # 7a. Gentle signed-distance-safe anti-helmet snap (push inside/too-close out; tame only extreme crown outliers)
     skull_ref = Vector((0.0, 0.01, 1.59))
 
     def _count_inside_skull(obj):
@@ -882,21 +845,21 @@ def main():
                 n_out = -n_out
             sd = (p - loc).dot(n_out)
             if is_cap:
-                if sd < 0.003:
-                    target = loc + n_out * 0.004
+                if sd < 0.0035:
+                    target = loc + n_out * 0.0040
                     return target.x - p.x, target.y - p.y, target.z - p.z
                 return None
-            # Main hair mesh: extra forehead ridge clearance eliminates center V-notch
-            if p.z > 1.63 and p.y < -0.10 and abs(p.x) < 0.06 and sd < 0.009:
-                target = loc + n_out * 0.009
+            # Main hair mesh: keep forehead ridge comfortably outside skull (zero V-notch)
+            if p.z > 1.63 and p.y < -0.10 and abs(p.x) < 0.06 and sd < 0.008:
+                target = loc + n_out * 0.0085
                 return target.x - p.x, target.y - p.y, target.z - p.z
-            if sd < 0.007:
-                target = loc + n_out * 0.009
+            if sd < 0.005:
+                target = loc + n_out * 0.0065
                 return target.x - p.x, target.y - p.y, target.z - p.z
-            # Only pull inward true floating outliers on upper crown (>22mm -> ~18mm)
-            if p.z > 1.60 and sd > 0.022:
-                zone = _smoothstep(1.60, 1.64, p.z)
-                pull = (sd - 0.018) * zone * 0.85
+            # Only gently tame extreme crown outliers (prevents horizontal helmet ridge on back of head)
+            if p.z > 1.65 and sd > 0.032:
+                zone = _smoothstep(1.65, 1.72, p.z)
+                pull = (sd - 0.028) * zone * 0.45
                 return -n_out.x * pull, -n_out.y * pull, -n_out.z * pull
             return None
         return apply_vertex_delta(obj, _df)
@@ -908,7 +871,7 @@ def main():
     inside_after = _count_inside_skull(hair)
     print(f"  signed-distance hair snap (2-pass): hair={snapped_long}, root_cap={snapped_cap} | inside skull: {inside_before} -> {inside_after}")
 
-    # 7b. Smooth Side/Back blended skin weights across Head -> _01 -> _02 -> _03 (zero tearing!)
+    # 7b. Coherent Gaussian-blended 15-bone skin weights across Head -> _01 -> _02 -> _03 (zero back slit!)
     for ch in hair_chains:
         for seg in ("01", "02", "03"):
             ensure_vg(hair, f"{ch}_{seg}")
@@ -927,22 +890,18 @@ def main():
             vg_head_h.add([v.index], 1.0, "REPLACE")
             continue
 
-        # Smooth Side <-> Back transition so triangles straddling y = -0.015 never tear
-        w_back = _smoothstep(-0.045, 0.015, p.y)
+        # Smooth Side <-> Back transition + wide Gaussian blending across all 3 back chains
+        w_back = _smoothstep(-0.055, 0.025, p.y)
         w_side = 1.0 - w_back
         side_ch = "Hair_Side_L" if p.x >= 0.0 else "Hair_Side_R"
-        bd = sorted([(abs(p.x - bx_), ch) for ch, bx_ in back_x], key=lambda t: t[0])
-        (d0, ch0), (d1, ch1) = bd[0], bd[1]
-        iw0 = 1.0 / ((d0 + 0.012) ** 2)
-        iw1 = 1.0 / ((d1 + 0.012) ** 2)
-        s_iw = iw0 + iw1
-        bw0, bw1 = iw0 / s_iw, iw1 / s_iw
+        gw = [math.exp(-0.5 * ((p.x - bx_) / 0.085) ** 2) for _, bx_ in back_x]
+        gs = sum(gw) or 1.0
         ch_weights = []
         if w_side > 0.01:
             ch_weights.append((side_ch, w_side))
         if w_back > 0.01:
-            ch_weights.append((ch0, w_back * bw0))
-            ch_weights.append((ch1, w_back * bw1))
+            for (ch_name, _), g_val in zip(back_x, gw):
+                ch_weights.append((ch_name, w_back * (g_val / gs)))
 
         # Vertical segment split: >1.54 Head, 1.54..1.40 Head->_01, 1.40..1.25 _01->_02, 1.25..1.02 _02->_03
         if p.z > 1.40:
@@ -973,17 +932,17 @@ def main():
         for bname, val in top4:
             ensure_vg(hair, bname).add([v.index], val / w_sum, "REPLACE")
 
-    # 7c. Top crown seam unification: blend upper-crown normals 92% radially outward
+    # 7c. Subtle apex-only center-part seam blend (keeps natural continuous strand normals on back of head!)
     skull_c = Vector((0.0, 0.01, 1.62))
     hair.data.calc_normals_split()
     h_nrms = []
     for l in hair.data.loops:
         v = hair.data.vertices[l.vertex_index]
         p = h_mw @ v.co
-        if p.z > 1.62:
+        if p.z > 1.69 and abs(p.x) < 0.06:
+            blend = _smoothstep(1.69, 1.74, p.z) * (1.0 - _smoothstep(0.02, 0.06, abs(p.x))) * 0.38
             rad = (p - skull_c).normalized()
-            n_new = l.normal.lerp(rad, 0.92).normalized()
-            h_nrms.append(n_new)
+            h_nrms.append(l.normal.lerp(rad, blend).normalized())
         else:
             h_nrms.append(l.normal.copy())
     hair.data.use_auto_smooth = True
@@ -1015,19 +974,26 @@ def main():
         out_hc = Image.fromarray((ha * 255.0 + 0.5).astype(np.uint8), mode="RGB")
         replace_blender_image_with_pil(hcol_img, out_hc, os.path.join(tmp_dir, "hair_long_color.png"), "sRGB")
 
-    # Preserve original hair_scalp_root_rgba UV mask, softly feathered with espresso-black RGB
+    # Seal center-forehead V-notch inside original hair_scalp_root_rgba UV mask & gently feather outer rim
     root_img = bpy.data.images.get("hair_scalp_root_rgba")
     if root_img:
         rpil = blender_img_to_pil(root_img).convert("RGBA")
         rw, rh = rpil.size
         rarr = np.array(rpil, dtype=np.float32) / 255.0
+        alpha_orig = np.clip(rarr[..., 3], 0.0, 1.0)
+        alpha_max = np.array(
+            Image.fromarray((alpha_orig * 255.0 + 0.5).astype(np.uint8), mode="L").filter(ImageFilter.MaxFilter(5)),
+            dtype=np.float32,
+        ) / 255.0
         yy, xx = np.mgrid[0:rh, 0:rw].astype(np.float32)
         u = xx / rw
-        v = yy / rh
-        wisp = 0.82 + 0.18 * np.sin(u * 2.0 * math.pi * 64.0 + np.sin(v * 18.0) * 1.4)
-        alpha_orig = np.clip(rarr[..., 3] * wisp, 0.0, 1.0)
-        alpha_pil = Image.fromarray((alpha_orig * 255.0 + 0.5).astype(np.uint8), mode="L")
-        alpha_pil = alpha_pil.filter(ImageFilter.GaussianBlur(radius=2.2))
+        v_pil = yy / rh
+        crown_mask = (u >= 0.69) & (u <= 0.82) & (v_pil >= 0.38) & (v_pil <= 0.62)
+        alpha = np.where(crown_mask, alpha_max, alpha_orig)
+        notch_mask = (u >= 0.71) & (u <= 0.79) & (v_pil >= 0.44) & (v_pil <= 0.56)
+        alpha = np.where(notch_mask, np.maximum(alpha, 0.98), alpha)
+        alpha_pil = Image.fromarray((np.clip(alpha, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8), mode="L")
+        alpha_pil = alpha_pil.filter(ImageFilter.GaussianBlur(radius=1.4))
         alpha_blur = np.array(alpha_pil, dtype=np.float32) / 255.0
         rgb = np.zeros((rh, rw, 3), dtype=np.float32)
         rgb[..., 0] = 0.028
@@ -1036,13 +1002,6 @@ def main():
         rgba = np.concatenate([rgb, alpha_blur[..., None]], axis=-1)
         out_rt = Image.fromarray((np.clip(rgba, 0, 1) * 255.0 + 0.5).astype(np.uint8), mode="RGBA")
         replace_blender_image_with_pil(root_img, out_rt, os.path.join(tmp_dir, "hair_scalp_root_rgba.png"), "sRGB")
-
-    # Ensure root_cap sits neatly +1.6mm off forehead
-    def cap_offset(p):
-        if p.y < -0.09 and p.z > 1.56:
-            return 0.0, -0.0014, 0.0005
-        return None
-    apply_vertex_delta(root_cap, cap_offset)
 
     # Generate wavy 2A/2B Hair Flow Map (512x512 WebP)
     fsz = 512

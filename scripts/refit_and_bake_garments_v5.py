@@ -149,6 +149,19 @@ def refit_garment(obj, body_bvh, body_mm_bvh, spec):
     clearance = spec["clear"]
     z0, z1 = spec["z_min"], spec["z_max"]
 
+    # Step 0: Smooth posterior rise on underwear so back waistband sits above gluteal cleft
+    if spec.get("file") in ("cueca_ch_verde.glb", "cueca_base.glb"):
+        rise_deltas = []
+        for v in me.vertices:
+            w = mw @ v.co
+            if w.y > -0.03 and w.z > 0.84:
+                wy = _smoothstep(-0.03, 0.04, w.y)
+                wz = _smoothstep(0.84, 0.92, w.z)
+                rise_deltas.append(mwi3 @ Vector((0.0, 0.0, 0.018 * wy * wz)))
+            else:
+                rise_deltas.append(None)
+        apply_delta_array_with_shapekeys(obj, rise_deltas)
+
     # Step A: Exact shared field delta on Basis + all relative Shape Keys
     field_deltas = []
     for v in me.vertices:
