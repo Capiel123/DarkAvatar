@@ -108,19 +108,42 @@ export class UIController {
     this.sceneChipBtnEl = document.getElementById('scene-chip-btn');
     this.sceneMenuEl = document.getElementById('scene-menu');
     this.sceneChipLabelEl = document.getElementById('scene-chip-label');
+    this.camChipBtnEl = document.getElementById('cam-chip-btn');
+    this.camMenuEl = document.getElementById('cam-menu');
+    this.camChipLabelEl = document.getElementById('cam-chip-label');
+    this.walkJoystickEl = document.getElementById('walk-joystick');
+    this.walkJoystickKnobEl = document.getElementById('walk-joystick-knob');
     this.acervoNavEl = document.getElementById('acervo-nav');
     this.rackPrevEl = document.getElementById('rack-prev');
     this.rackNextEl = document.getElementById('rack-next');
     this.sceneChipBtnEl?.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (this.camMenuEl && !this.camMenuEl.hidden) {
+        this.camMenuEl.hidden = true;
+        this.camChipBtnEl?.setAttribute('aria-expanded', 'false');
+      }
       const open = this.sceneMenuEl.hidden;
       this.sceneMenuEl.hidden = !open;
       this.sceneChipBtnEl.setAttribute('aria-expanded', String(open));
+    });
+    this.camChipBtnEl?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.sceneMenuEl && !this.sceneMenuEl.hidden) {
+        this.sceneMenuEl.hidden = true;
+        this.sceneChipBtnEl?.setAttribute('aria-expanded', 'false');
+      }
+      const open = this.camMenuEl.hidden;
+      this.camMenuEl.hidden = !open;
+      this.camChipBtnEl.setAttribute('aria-expanded', String(open));
     });
     document.addEventListener('pointerdown', (e) => {
       if (this.sceneMenuEl && !this.sceneMenuEl.hidden && !e.target.closest('#scene-chip')) {
         this.sceneMenuEl.hidden = true;
         this.sceneChipBtnEl?.setAttribute('aria-expanded', 'false');
+      }
+      if (this.camMenuEl && !this.camMenuEl.hidden && !e.target.closest('#cam-chip')) {
+        this.camMenuEl.hidden = true;
+        this.camChipBtnEl?.setAttribute('aria-expanded', 'false');
       }
     });
     this.acervoNavEl?.querySelectorAll('[data-acervo]').forEach((b) => {
@@ -241,10 +264,12 @@ export class UIController {
   }
 
   _bindStaticControls() {
-    // Camera pills
+    // Camera dropdown items
     document.querySelectorAll('[data-camera]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.dataset.camera;
+        if (this.camMenuEl) this.camMenuEl.hidden = true;
+        this.camChipBtnEl?.setAttribute('aria-expanded', 'false');
         this.setActiveCameraPill(id);
         this.onSelectCamera(id);
       });
@@ -982,10 +1007,29 @@ export class UIController {
     this.walkHintEl?.classList.add('is-faded');
   }
 
+  setJoystickVisible(visible) {
+    if (!this.walkJoystickEl) return;
+    const show = Boolean(visible);
+    this.walkJoystickEl.hidden = !show;
+    if (!show && this.walkJoystickKnobEl) {
+      this.walkJoystickKnobEl.style.transform = 'translate3d(0px, 0px, 0px)';
+    }
+  }
+
   setActiveCameraPill(id) {
+    const normalized = id === 'office' ? 'room' : id;
     document.querySelectorAll('[data-camera]').forEach((b) => {
-      b.classList.toggle('is-active', b.dataset.camera === id);
+      b.classList.toggle('is-active', b.dataset.camera === normalized);
     });
+    if (this.camChipLabelEl) {
+      const labels = {
+        full: 'Corpo',
+        upper: 'Rosto',
+        feet: 'Pés',
+        room: 'Sala',
+      };
+      if (labels[normalized]) this.camChipLabelEl.textContent = labels[normalized];
+    }
   }
 
   setMode(mode) {
@@ -1351,8 +1395,20 @@ export class UIController {
     if (this.rainToggleBtnEl) this.rainToggleBtnEl.hidden = !inHouse;
     if (this.roomCamBtnEl) {
       this.roomCamBtnEl.hidden = !inHouse;
+      const label = inOffice ? 'Escritório' : 'Quarto';
       const span = this.roomCamBtnEl.querySelector('span');
-      if (span) span.textContent = inOffice ? 'Escritório' : 'Quarto';
+      if (span) span.textContent = label;
+      else this.roomCamBtnEl.textContent = label;
+    }
+    this.setJoystickVisible(false);
+    if (this.camMenuEl) {
+      this.camMenuEl.hidden = true;
+      this.camChipBtnEl?.setAttribute('aria-expanded', 'false');
+    }
+    if (inAcervo) {
+      this.setActiveCameraPill('full');
+    } else if (inOffice || inRoom) {
+      this.setActiveCameraPill('room');
     }
     if (this.lifeHudEl) this.lifeHudEl.hidden = !inHouse;
     if (this.lifeSleepBtnEl) this.lifeSleepBtnEl.hidden = inOffice;

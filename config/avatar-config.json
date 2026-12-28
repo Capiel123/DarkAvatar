@@ -1,6 +1,6 @@
 {
   "appTitle": "DarkAvatar",
-  "version": "V7.0",
+  "version": "V7.1",
   "dracoDecoderPath": "./vendor/draco/",
   "base": {
     "path": "./assets/models/corpo.glb",
@@ -350,6 +350,19 @@
       "target": [
         0.0,
         1.44,
+        0.0
+      ]
+    },
+    "feet": {
+      "label": "Pés / Calçados",
+      "position": [
+        0.22,
+        0.34,
+        1.08
+      ],
+      "target": [
+        0.0,
+        0.18,
         0.0
       ]
     },

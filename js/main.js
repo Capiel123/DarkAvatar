@@ -15,6 +15,7 @@ import { WeatherSyncManager } from './env/WeatherSyncManager.js';
 const UPDATE_LOG_KEY = 'darkavatar_update_log';
 const ACTIVE_OUTFIT_KEY = 'darkavatar_active_outfit_v1';
 const NPC_AUTONOMY_KEY = 'darkavatar_npc_autonomy';
+const LAST_ENV_KEY = 'darkavatar_last_env';
 
 function appendUpdateLog(version, eventText) {
   try {
@@ -51,7 +52,6 @@ function withVersion(path, verTag) {
 function registerPWA(onLogEvent = () => {}) {
   if ('serviceWorker' in navigator) {
     const hadController = Boolean(navigator.serviceWorker.controller);
-    let reloading = false;
 
     navigator.serviceWorker.addEventListener('message', (event) => {
       if (event.data?.type === 'SW_UPDATED') {
@@ -60,10 +60,8 @@ function registerPWA(onLogEvent = () => {}) {
     });
 
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadController || reloading) return;
-      reloading = true;
-      onLogEvent('Nova versão detectada — recarregando');
-      window.location.reload();
+      if (!hadController) return;
+      onLogEvent('Nova versão pronta (aplica na próxima abertura)');
     });
 
     window.addEventListener('load', () => {
@@ -136,7 +134,21 @@ async function boot() {
     if (c.path) c.path = withVersion(c.path, verTag);
   }
 
-  const camCtrl = new CameraController(canvas, config.cameraPresets);
+  let onCanvasTap = null;
+  let onCanvasSwipe = null;
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    logUpdate('Contexto WebGL perdido — aguardando restauração');
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    logUpdate('Contexto WebGL restaurado');
+  });
+
+  const camCtrl = new CameraController(canvas, config.cameraPresets, {
+    onTap: (x, y, isDoubleTap) => onCanvasTap?.(x, y, isDoubleTap),
+    onSwipe: (dx, dy) => onCanvasSwipe?.(dx, dy),
+    onUserInteract: () => resetInactivity(),
+  });
 
   // Shared GLTFLoader + DRACOLoader (local vendored decoder)
   const dracoLoader = new DRACOLoader();
@@ -149,6 +161,11 @@ async function boot() {
   let walkTarget = null;
   let walkArrive = null;
   let walkInPlace = false;
+  let freeWalkMode = false;
+  let manualMovingPrev = false;
+  let joyX = 0;
+  let joyY = 0;
+  const keysPressed = new Set();
   let walkSpeed = 1.08;
   let walkBaseScale = 0.82;
   let walkMoveBlend = 0;
@@ -258,7 +275,7 @@ async function boot() {
       ui?.setAnimStatus(statusText || 'Mixamo Idle ativo');
     }
     const dist = Math.hypot(avatar.root.position.x, avatar.root.position.z);
-    ui?.setWalkUIState(mode === 'walk', dist > 0.35);
+    ui?.setWalkUIState(mode === 'walk' || freeWalkMode, dist > 0.35);
   };
 
   const restoreUserOutfitIfNpcSwapped = async () => {
@@ -372,7 +389,13 @@ async function boot() {
     walkTarget = null;
     walkArrive = null;
     walkInPlace = false;
+    freeWalkMode = false;
+    manualMovingPrev = false;
+    joyX = 0;
+    joyY = 0;
     walkMoveBlend = 0;
+    ui?.setJoystickVisible(false);
+    try { localStorage.setItem(LAST_ENV_KEY, next); } catch {}
     cancelKnock();
     stage.hideWalkMarker();
     ui?.hideOfficeDeskPrompt?.();
@@ -412,6 +435,7 @@ async function boot() {
       avatar.root.rotation.set(0, 0.2, 0);
       avatar.root.position.set(ACERVO_POSITIONS.spawn.x, avatar.currentHeightBoost, ACERVO_POSITIONS.spawn.z);
       ui?.setActiveAcervoShortcut('acervo');
+      ui?.setActiveCameraPill('full');
       camCtrl.goToPreset('acervo', true, avatar.root.position);
       setAnimState('idle', 'No Acervo');
       life.onEnterAcervo?.();
@@ -449,7 +473,12 @@ async function boot() {
     }
     walkTarget = null;
     walkInPlace = false;
+    freeWalkMode = false;
+    manualMovingPrev = false;
+    joyX = 0;
+    joyY = 0;
     walkMoveBlend = 0;
+    ui?.setJoystickVisible(false);
     cancelKnock();
     stage.hideWalkMarker();
     resetInactivity();
@@ -468,6 +497,11 @@ async function boot() {
   };
 
   const recenterAvatar = () => {
+    freeWalkMode = false;
+    manualMovingPrev = false;
+    joyX = 0;
+    joyY = 0;
+    ui?.setJoystickVisible(false);
     if (currentEnv === 'bedroom') {
       setSleepState(false);
       avatar.root.position.set(0.45, avatar.currentHeightBoost, -0.35);
@@ -477,18 +511,36 @@ async function boot() {
       camCtrl.goToPreset('room', false, new THREE.Vector3(0, 0, 0));
       return;
     }
+    if (currentEnv === 'office') {
+      stopWorking('silent');
+      avatar.root.position.set(stage.office.spawnPos.x, avatar.currentHeightBoost, stage.office.spawnPos.z);
+      avatar.root.rotation.set(0, 2.35, 0);
+      stage.followTarget(avatar.root.position);
+      ui?.setActiveCameraPill('room');
+      camCtrl.goToPreset('office', false, new THREE.Vector3(0, 0, 0));
+      setAnimState('idle', 'No Escritório');
+      return;
+    }
     walkTarget = null;
     walkInPlace = false;
     walkMoveBlend = 0;
     cancelKnock();
     stage.hideWalkMarker();
-    const dx = -avatar.root.position.x;
-    const dz = -avatar.root.position.z;
-    avatar.root.position.set(0, 0, 0);
+    if (currentEnv === 'acervo') {
+      avatar.root.position.set(ACERVO_POSITIONS.spawn.x, avatar.currentHeightBoost, ACERVO_POSITIONS.spawn.z);
+      avatar.root.rotation.set(0, 0.2, 0);
+      stage.followTarget(avatar.root.position);
+      ui?.setActiveAcervoShortcut('acervo');
+      ui?.setActiveCameraPill('full');
+      camCtrl.goToPreset('acervo', false, avatar.root.position);
+      setAnimState('idle', 'No Acervo');
+      return;
+    }
+    avatar.root.position.set(0, avatar.currentHeightBoost, 0);
     avatar.root.rotation.y = 0;
-    camCtrl.followDelta(dx, dz);
     stage.followTarget(avatar.root.position);
-    camCtrl.goToPreset(camCtrl.activePreset, false, avatar.root.position);
+    camCtrl.focusAvatarZone('full', avatar.root.position, false);
+    ui?.setActiveCameraPill('full');
     setAnimState('idle');
   };
 
@@ -639,6 +691,8 @@ async function boot() {
     cancelKnock();
     walkInPlace = false;
     walkTarget = new THREE.Vector3(tx, 0, tz);
+    camCtrl.engageFollow(avatar.root.position);
+    ui?.setActiveCameraPill('full');
     stage.showWalkMarker(tx, tz);
     ui?.fadeWalkHint();
     setAnimState('walk', 'Caminhando...');
@@ -742,12 +796,36 @@ async function boot() {
     onToggleWalk: () => {
       resetInactivity();
       if (avatar.isSleeping) setSleepState(false);
+      if (avatar.isWorking || life.state.isWorking) stopWorking('silent');
       cancelKnock();
       walkTarget = null;
+      walkArrive = null;
       walkMoveBlend = 0;
       stage.hideWalkMarker();
-      walkInPlace = !walkInPlace;
-      setAnimState(walkInPlace ? 'walk' : 'idle', walkInPlace ? 'Caminhada ativa' : 'Mixamo Idle ativo');
+      if (currentEnv === 'closet') {
+        freeWalkMode = false;
+        joyX = 0;
+        joyY = 0;
+        ui?.setJoystickVisible(false);
+        walkInPlace = !walkInPlace;
+        setAnimState(walkInPlace ? 'walk' : 'idle', walkInPlace ? 'Caminhada ativa' : 'Mixamo Idle ativo');
+        return;
+      }
+      walkInPlace = false;
+      freeWalkMode = !freeWalkMode;
+      joyX = 0;
+      joyY = 0;
+      manualMovingPrev = false;
+      ui?.setJoystickVisible(freeWalkMode);
+      if (freeWalkMode) {
+        camCtrl.engageFollow(avatar.root.position);
+        ui?.setActiveCameraPill('full');
+        if (currentEnv === 'acervo') ui?.setActiveAcervoShortcut('acervo');
+        ui?.fadeWalkHint();
+        setAnimState('idle', 'Modo livre ativo');
+      } else {
+        setAnimState('idle', currentEnv === 'office' ? 'No Escritório' : currentEnv === 'acervo' ? 'No Acervo' : 'No Quarto');
+      }
     },
     onRecenter: recenterAvatar,
     onToggleBlackMirror: (enabled) => {
@@ -964,41 +1042,48 @@ async function boot() {
   };
   window.addEventListener('resize', onResize);
   onResize();
-  if (window.innerWidth <= 768) {
-    camCtrl.goToPreset(camCtrl.activePreset, true, avatar.root.position);
-  }
 
   ui.onAcervoShortcut = acervoShortcut;
   ui.onRackSlide = (d) => stage.acervo.slideRack(d);
 
-  // Click/tap-to-walk on the floor plane (ignores OrbitControls drags!) + bedroom interactables
+  // Clean tap/double-tap & swipe callbacks dispatched by unified CameraController
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const hitPoint = new THREE.Vector3();
-  let pointerDownInfo = null;
 
-  canvas.addEventListener('pointerdown', (e) => {
-    pointerDownInfo = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
-  });
-  canvas.addEventListener('pointerup', (e) => {
-    if (!pointerDownInfo || pointerDownInfo.id !== e.pointerId) return;
-    const dx = e.clientX - pointerDownInfo.x;
-    const dy = e.clientY - pointerDownInfo.y;
-    const dtMs = performance.now() - pointerDownInfo.t;
-    pointerDownInfo = null;
-    if (currentEnv === 'acervo' && camCtrl.activePreset === 'arara' && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+  onCanvasSwipe = (dx) => {
+    if (currentEnv === 'acervo' && camCtrl.activePreset === 'arara') {
       stage.acervo.slideRack(dx < 0 ? -1 : 1);
-      return;
     }
-    if (Math.hypot(dx, dy) >= 14 || dtMs >= 480) return;
+  };
 
+  onCanvasTap = (clientX, clientY, isDoubleTap) => {
     const rect = canvas.getBoundingClientRect();
-    ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(ndc, camCtrl.camera);
 
-    // Check bedroom interactables first (bed -> sleep/wake, food bowl -> eat ramen!)
+    // Double-tap on avatar toggles intuitive head/feet/full smart zoom without walking
+    if (isDoubleTap && avatar?.root) {
+      const avHits = raycaster.intersectObject(avatar.root, true);
+      if (avHits.length) {
+        const relY = avHits[0].point.y - avatar.root.position.y;
+        const zone = camCtrl.curRadius < 1.35
+          ? 'full'
+          : relY > 1.32
+            ? 'upper'
+            : relY < 0.42
+              ? 'feet'
+              : 'full';
+        camCtrl.focusAvatarZone(zone, avatar.root.position, false);
+        ui?.setActiveCameraPill(zone);
+        if (currentEnv === 'acervo' && zone === 'full') ui?.setActiveAcervoShortcut('acervo');
+        return;
+      }
+    }
+
+    // Check interactables first (doors, desk, curtain, AC, Acervo furniture, fridge, bed, food)
     const interactables = stage.getInteractableMeshes();
     if (interactables.length) {
       const hits = raycaster.intersectObjects(interactables, false);
@@ -1077,17 +1162,87 @@ async function boot() {
       }
     }
 
-    if (raycaster.ray.intersectPlane(floorPlane, hitPoint)) {
+    if (raycaster.ray.direction.y < -0.04 && raycaster.ray.intersectPlane(floorPlane, hitPoint)) {
       ui?.hideOfficeDeskPrompt?.();
       const distToSelf = Math.hypot(hitPoint.x - avatar.root.position.x, hitPoint.z - avatar.root.position.z);
-      if (distToSelf > 0.14 && currentEnv === 'office') {
-        walkTo(hitPoint.x, hitPoint.z);
-      } else if (distToSelf > 0.14 && hitPoint.length() <= 4.2 && currentEnv !== 'acervo') {
-        walkTo(hitPoint.x, hitPoint.z);
-      } else if (distToSelf > 0.14 && currentEnv === 'acervo' && hitPoint.x > -4.35 && hitPoint.x < 4.35 && hitPoint.z > -4.25 && hitPoint.z < 4.85) {
-        walkTo(hitPoint.x, hitPoint.z);
+      if (distToSelf > 0.14 && distToSelf < 14.0) {
+        if (currentEnv === 'office') {
+          walkTo(hitPoint.x, hitPoint.z);
+        } else if (currentEnv !== 'acervo' && hitPoint.length() <= 4.2) {
+          walkTo(hitPoint.x, hitPoint.z);
+        } else if (currentEnv === 'acervo' && hitPoint.x > -4.35 && hitPoint.x < 4.35 && hitPoint.z > -4.25 && hitPoint.z < 4.85) {
+          walkTo(hitPoint.x, hitPoint.z);
+        }
       }
     }
+  };
+
+  // Multi-touch virtual joystick (isolated from canvas orbit so both thumbs work together)
+  const joyEl = ui?.walkJoystickEl;
+  const joyKnobEl = ui?.walkJoystickKnobEl;
+  const JOY_MAX_PX = 36;
+  let joyPointerId = null;
+  let joyCenterX = 0;
+  let joyCenterY = 0;
+  const updateJoystickFromEvent = (e) => {
+    const dx = e.clientX - joyCenterX;
+    const dy = e.clientY - joyCenterY;
+    const dist = Math.hypot(dx, dy);
+    const scale = dist > JOY_MAX_PX ? JOY_MAX_PX / dist : 1;
+    const kx = dx * scale;
+    const ky = dy * scale;
+    joyX = kx / JOY_MAX_PX;
+    joyY = ky / JOY_MAX_PX;
+    if (joyKnobEl) {
+      joyKnobEl.style.transform = `translate3d(${kx.toFixed(1)}px, ${ky.toFixed(1)}px, 0px)`;
+    }
+  };
+  const releaseJoystick = (e) => {
+    if (e && joyPointerId !== null && e.pointerId !== joyPointerId) return;
+    joyPointerId = null;
+    joyX = 0;
+    joyY = 0;
+    if (joyKnobEl) joyKnobEl.style.transform = 'translate3d(0px, 0px, 0px)';
+  };
+  joyEl?.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    resetInactivity();
+    if (joyPointerId !== null) return;
+    joyPointerId = e.pointerId;
+    const r = joyEl.getBoundingClientRect();
+    joyCenterX = r.left + r.width * 0.5;
+    joyCenterY = r.top + r.height * 0.5;
+    try { joyEl.setPointerCapture(e.pointerId); } catch {}
+    updateJoystickFromEvent(e);
+  });
+  joyEl?.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== joyPointerId) return;
+    e.stopPropagation();
+    updateJoystickFromEvent(e);
+  });
+  joyEl?.addEventListener('pointerup', (e) => {
+    e.stopPropagation();
+    releaseJoystick(e);
+  });
+  joyEl?.addEventListener('pointercancel', (e) => {
+    e.stopPropagation();
+    releaseJoystick(e);
+  });
+
+  // Desktop WASD / Arrow keys camera-relative walking
+  const WALK_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+  window.addEventListener('keydown', (e) => {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (WALK_KEYS.has(e.code)) keysPressed.add(e.code);
+  });
+  window.addEventListener('keyup', (e) => {
+    keysPressed.delete(e.code);
+  });
+  window.addEventListener('blur', () => {
+    keysPressed.clear();
+    releaseJoystick();
   });
 
   const debugHandle = {
@@ -1253,15 +1408,46 @@ async function boot() {
     },
     recenter: recenterAvatar,
     setCamera: (id, instant = false) => {
+      const targetPreset = id === 'room' && currentEnv === 'office' ? 'office' : id;
       ui.setActiveCameraPill(id);
-      camCtrl.goToPreset(id, instant, id === 'room' ? new THREE.Vector3(0, 0, 0) : avatar.root.position);
+      camCtrl.goToPreset(targetPreset, instant, id === 'room' || id === 'office' ? new THREE.Vector3(0, 0, 0) : avatar.root.position);
     },
     setCameraRaw: (pos, target) => {
-      camCtrl._goalPos = null;
-      camCtrl._goalTarget = null;
-      camCtrl.camera.position.set(...pos);
-      camCtrl.controls.target.set(...target);
-      camCtrl.controls.update();
+      camCtrl.setRaw(pos, target);
+    },
+    setEnvironment: (env) => applyEnvironment(env),
+    getWalkTarget: () => walkTarget ? [Number(walkTarget.x.toFixed(3)), Number(walkTarget.z.toFixed(3))] : null,
+    cam: {
+      getInfo: () => camCtrl.getDebugInfo(),
+      setFocusY: (y, instant = true) => camCtrl.setFocusY(y, instant),
+      focusZone: (zone, instant = false) => {
+        camCtrl.focusAvatarZone(zone, avatar.root.position, instant);
+        ui?.setActiveCameraPill(zone);
+      },
+      engageFollow: () => {
+        camCtrl.engageFollow(avatar.root.position);
+        ui?.setActiveCameraPill('full');
+      },
+      setJoystick: (x, y) => {
+        freeWalkMode = true;
+        joyX = Math.max(-1, Math.min(1, x));
+        joyY = Math.max(-1, Math.min(1, y));
+        ui?.setJoystickVisible(true);
+        ui?.setWalkUIState(true, Math.hypot(avatar.root.position.x, avatar.root.position.z) > 0.35);
+        if (Math.hypot(joyX, joyY) > 0.08) {
+          camCtrl.engageFollow(avatar.root.position);
+          ui?.setActiveCameraPill('full');
+        }
+      },
+      setDrawerOpen: (expanded) => {
+        const collapsed = !expanded;
+        ui.panelEl.classList.toggle('is-collapsed', collapsed);
+        document.body.classList.toggle('is-drawer-collapsed', collapsed);
+        ui.drawerHandleEl?.setAttribute('aria-expanded', String(!collapsed));
+        const hint = ui.drawerHandleEl?.querySelector('.handle-hint');
+        if (hint) hint.textContent = collapsed ? 'expandir ▴' : 'recolher ▾';
+        camCtrl.setMobileDrawerState(expanded, currentEnv);
+      },
     },
   };
   window.__DARKAVATAR_APP__ = debugHandle;
@@ -1280,7 +1466,87 @@ async function boot() {
     curVel.set(0, 0, 0);
     let isWalking = walkInPlace;
 
-    if (walkTarget && !avatar.isSleeping) {
+    let ix = joyX;
+    let iy = joyY;
+    if (keysPressed.size > 0) {
+      if (keysPressed.has('KeyA') || keysPressed.has('ArrowLeft')) ix -= 1;
+      if (keysPressed.has('KeyD') || keysPressed.has('ArrowRight')) ix += 1;
+      if (keysPressed.has('KeyW') || keysPressed.has('ArrowUp')) iy -= 1;
+      if (keysPressed.has('KeyS') || keysPressed.has('ArrowDown')) iy += 1;
+    }
+    const inputMag = Math.hypot(ix, iy);
+    if (inputMag > 1) {
+      ix /= inputMag;
+      iy /= inputMag;
+    }
+    const hasManualInput = inputMag > 0.08 && !avatar.isSleeping;
+
+    if (hasManualInput) {
+      if (walkTarget) {
+        walkTarget = null;
+        walkArrive = null;
+        stage.hideWalkMarker();
+      }
+      if (avatar.isWorking || life.state.isWorking) stopWorking('silent');
+      cancelKnock();
+      if (camCtrl.mode !== 'follow' && camCtrl.mode !== 'inspect') {
+        camCtrl.engageFollow(avatar.root.position);
+        ui?.setActiveCameraPill('full');
+      }
+      isWalking = true;
+      const moveIntensity = Math.min(1, inputMag);
+      walkMoveBlend += (moveIntensity - walkMoveBlend) * (1 - Math.exp(-9.0 * dt));
+      const camYaw = camCtrl.getYaw();
+      const fwdX = -Math.sin(camYaw);
+      const fwdZ = -Math.cos(camYaw);
+      const rightX = Math.cos(camYaw);
+      const rightZ = -Math.sin(camYaw);
+      const dirX = rightX * ix + fwdX * (-iy);
+      const dirZ = rightZ * ix + fwdZ * (-iy);
+      const dirLen = Math.hypot(dirX, dirZ) || 1;
+      const step = walkSpeed * Math.max(0.32, moveIntensity) * dt;
+      let nx = avatar.root.position.x + (dirX / dirLen) * step;
+      let nz = avatar.root.position.z + (dirZ / dirLen) * step;
+      if (currentEnv === 'office') {
+        const c = stage.office.clampWalkPoint(nx, nz);
+        nx = c.x;
+        nz = c.z;
+      } else if (currentEnv === 'bedroom') {
+        const c = stage.bedroom.clampWalkPoint(nx, nz);
+        nx = c.x;
+        nz = c.z;
+      } else if (currentEnv === 'acervo') {
+        const c = stage.acervo.clampWalkPoint(nx, nz);
+        nx = c.x;
+        nz = c.z;
+      } else {
+        const r = Math.hypot(nx, nz);
+        if (r > R_WALK) {
+          nx *= R_WALK / r;
+          nz *= R_WALK / r;
+        }
+      }
+      const mx = nx - avatar.root.position.x;
+      const mz = nz - avatar.root.position.z;
+      avatar.root.position.x = nx;
+      avatar.root.position.z = nz;
+      curVel.set(mx / Math.max(dt, 1e-4), 0, mz / Math.max(dt, 1e-4));
+
+      const desiredYaw = Math.atan2(dirX, dirZ);
+      let diff = desiredYaw - avatar.root.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      avatar.root.rotation.y += diff * (1 - Math.exp(-9.0 * dt));
+
+      stage.followTarget(avatar.root.position);
+      const away = Math.hypot(avatar.root.position.x, avatar.root.position.z) > 0.35;
+      ui.setWalkUIState(true, away);
+      if (!manualMovingPrev) {
+        manualMovingPrev = true;
+        setAnimState('walk', 'Caminhando...');
+      }
+    } else if (walkTarget && !avatar.isSleeping) {
+      manualMovingPrev = false;
       const dx = walkTarget.x - avatar.root.position.x;
       const dz = walkTarget.z - avatar.root.position.z;
       const dist = Math.hypot(dx, dz);
@@ -1291,7 +1557,7 @@ async function boot() {
         if (arrive) setTimeout(arrive, 0);
         walkMoveBlend = 0;
         stage.hideWalkMarker();
-        setAnimState('idle', currentEnv === 'bedroom' ? 'No Quarto' : 'Mixamo Idle ativo');
+        setAnimState('idle', freeWalkMode ? 'Modo livre ativo' : currentEnv === 'bedroom' ? 'No Quarto' : currentEnv === 'office' ? 'No Escritório' : currentEnv === 'acervo' ? 'No Acervo' : 'Mixamo Idle ativo');
       } else {
         isWalking = true;
         const decelFactor = dist < 0.45 ? Math.max(0.28, dist / 0.45) : 1.0;
@@ -1311,16 +1577,18 @@ async function boot() {
         while (diff < -Math.PI) diff += Math.PI * 2;
         avatar.root.rotation.y += diff * (1 - Math.exp(-8.5 * dt));
 
-        if (currentEnv !== 'bedroom') {
-          camCtrl.followDelta(mx, mz);
-        }
         stage.followTarget(avatar.root.position);
         const away = Math.hypot(avatar.root.position.x, avatar.root.position.z) > 0.35;
         ui.setWalkUIState(true, away);
       }
     } else if (walkInPlace && !avatar.isSleeping) {
+      manualMovingPrev = false;
       walkMoveBlend += (1.0 - walkMoveBlend) * (1 - Math.exp(-7.0 * dt));
     } else {
+      if (manualMovingPrev) {
+        manualMovingPrev = false;
+        setAnimState('idle', freeWalkMode ? 'Modo livre ativo' : currentEnv === 'office' ? 'No Escritório' : currentEnv === 'acervo' ? 'No Acervo' : currentEnv === 'bedroom' ? 'No Quarto' : 'Mixamo Idle ativo');
+      }
       walkMoveBlend = 0;
     }
 
@@ -1394,9 +1662,9 @@ async function boot() {
     avatar.applySleepPose(dt, elapsed);
     avatar.update(dt);
     avatar.updateCorrectiveShapes(dt, isWalking, knockPhase !== 'none');
-    camCtrl.update(dt);
+    camCtrl.update(dt, avatar.root.position);
     stage.post?.updateDofState(dt, camCtrl.camera, avatar.getHeadWorldPosition(headWorldTmp), camCtrl.activePreset);
-    stage.updateTreadmill(dt, currentEnv === 'closet' && walkInPlace && !walkTarget ? walkSpeed * walkMoveBlend : 0, avatar.root.rotation.y);
+    stage.updateTreadmill(dt, currentEnv === 'closet' && walkInPlace && !walkTarget && !hasManualInput ? walkSpeed * walkMoveBlend : 0, avatar.root.rotation.y);
     stage.update(elapsed, dt, camCtrl.camera);
 
     // Apply transient micro camera shake without drifting OrbitControls

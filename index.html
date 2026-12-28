@@ -50,18 +50,16 @@
           </div>
         </div>
 
-        <div class="cam-pills" role="group" aria-label="Ângulo da câmera">
-          <button type="button" class="pill-btn is-active" data-camera="full" title="Câmera: Corpo Inteiro">
-            <svg class="pill-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5V3h2M14 5V3h-2M2 11v2h2M14 11v2h-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="6" r="1.6" fill="currentColor"/><path d="M5.5 11.5c.3-1.6 1.3-2.5 2.5-2.5s2.2.9 2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-            <span>Corpo</span>
+        <div class="scene-chip cam-chip" id="cam-chip">
+          <button type="button" class="pill-btn scene-chip-btn cam-chip-btn" id="cam-chip-btn" aria-haspopup="true" aria-expanded="false" title="Ângulo da câmera">
+            <span id="cam-chip-label">Corpo</span><span class="scene-chev" aria-hidden="true">▾</span>
           </button>
-          <button type="button" class="pill-btn" data-camera="upper" title="Câmera: Rosto e Tronco">
-            <svg class="pill-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="6.2" r="2.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 13c.7-2.2 2.4-3.3 4.5-3.3s3.8 1.1 4.5 3.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-            <span>Rosto</span>
-          </button>
-          <button type="button" class="pill-btn" data-camera="room" hidden title="Câmera: Visão aberta do Quarto">
-            <span>Quarto</span>
-          </button>
+          <div class="scene-menu cam-menu" id="cam-menu" role="menu" aria-label="Ângulo da câmera" hidden>
+            <button type="button" role="menuitem" class="scene-opt is-active" data-camera="full">Corpo</button>
+            <button type="button" role="menuitem" class="scene-opt" data-camera="upper">Rosto</button>
+            <button type="button" role="menuitem" class="scene-opt" data-camera="feet">Pés</button>
+            <button type="button" role="menuitem" class="scene-opt" data-camera="room" hidden>Quarto</button>
+          </div>
         </div>
 
         <button type="button" id="install-pwa-btn" class="install-btn" hidden>
@@ -226,6 +224,11 @@
       </div>
       <button type="button" class="acervo-arrow" id="rack-next" aria-label="Próxima da arara" hidden>›</button>
     </nav>
+    <div id="walk-joystick" class="walk-joystick" hidden aria-label="Controle direcional de caminhada">
+      <div class="joystick-ring">
+        <div id="walk-joystick-knob" class="joystick-knob"></div>
+      </div>
+    </div>
     <div id="quick-dock" class="quick-dock" role="toolbar" aria-label="Ações rápidas">
       <button type="button" id="rain-toggle-btn" class="dock-btn is-active" hidden title="Ativar ou desativar chuva na varanda">
         Chuva
@@ -324,7 +327,7 @@
     </div>
 
     <!-- Subtle walk hint pill (auto-fades after first floor tap) -->
-    <div id="walk-hint" class="walk-hint" aria-hidden="true">Toque no chão para andar</div>
+    <div id="walk-hint" class="walk-hint" aria-hidden="true">Toque no chão para andar · 2 dedos p/ zoom e altura</div>
 
     <!-- Minimal Dark Loading Overlay -->
     <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
